@@ -441,6 +441,36 @@ def generate_metadata(vidTracks, args):
         json.dump(metadata, f, indent=4)
     sys.stderr.write(f"Metadata saved to {meta_path}\n")
 
+def assert_safe_video_codec(path):
+    """Reject video streams whose decoder is known to be vulnerable.
+
+    CVE-2026-8461 is a heap out-of-bounds write in FFmpeg's MagicYUV decoder.
+    The fix ships in FFmpeg 8.1.2; until the runtime is upgraded, refuse the
+    codec before any ffmpeg or OpenCV decode.
+    """
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe", "-v", "error",
+                "-select_streams", "v:0",
+                "-show_entries", "stream=codec_name",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                "-analyzeduration", "0",
+                "-probesize", "1000000",
+                path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return
+    codec = (result.stdout or "").strip().lower()
+    if codec == "magicyuv":
+        raise RuntimeError("Unsupported video codec: magicyuv (CVE-2026-8461)")
+
+
 def main():
     parser = argparse.ArgumentParser(description = "TalkNet Preprocessing ONLY (Face Cropping)")
     parser.add_argument('--videoPath', type=str, required=True, help='Path to input video')
@@ -456,6 +486,8 @@ def main():
     parser.add_argument('--chunkSize', type=int, default=1000, help='Number of frames to load into RAM at once')
     parser.add_argument('--batchSize', type=int, default=32, help='Batch size for S3FD PyTorch inference on GPU')
     args = parser.parse_args()
+
+    assert_safe_video_codec(args.videoPath)
 
     # Initialization
     args.pyaviPath = os.path.join(args.savePath, 'pyavi')

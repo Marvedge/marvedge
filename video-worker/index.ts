@@ -16,7 +16,11 @@ import os from "os";
 import { execFileSync } from "child_process";
 import axios from "axios";
 import { createDubbingJob, waitForDubbingCompletion } from "../app/lib/elevenlabs/dubbing";
-import { buildDrawtextFontOption, downloadUrlToFile } from "./safe-download";
+import {
+  assertSupportedVideoStreams,
+  buildDrawtextFontOption,
+  downloadUrlToFile,
+} from "./safe-download";
 import { runClipScoringJob } from "../app/lib/clips/jobs";
 import {
   postJobCallbackWithRetry,
@@ -67,10 +71,14 @@ import {
   }
 })();
 
-if (!ffmpegStatic) {
-  throw new Error("ffmpeg-static not found");
+const ffmpegBinary = process.env.FFMPEG_PATH || ffmpegStatic;
+if (!ffmpegBinary) {
+  throw new Error("ffmpeg-static not found and FFMPEG_PATH is not set");
 }
-ffmpeg.setFfmpegPath(ffmpegStatic);
+ffmpeg.setFfmpegPath(ffmpegBinary);
+if (process.env.FFPROBE_PATH) {
+  ffmpeg.setFfprobePath(process.env.FFPROBE_PATH);
+}
 
 const dubbingQueueName = resolveDubbingQueueName();
 const redisUrl = resolveRedisUrl();
@@ -1004,6 +1012,7 @@ const worker = new Worker(
           if (err) {
             return rej(err);
           }
+          assertSupportedVideoStreams(meta.streams);
           const videoStream = meta.streams.find((s) => s.codec_type === "video");
           res({
             hasAudio: meta.streams.some((s) => s.codec_type === "audio"),
@@ -1560,6 +1569,7 @@ const subtitleWorker = new Worker(
           const meta = await new Promise<any>((res, rej) => {
             ffmpeg.ffprobe(inputPath, (err, m) => (err ? rej(err) : res(m)));
           });
+          assertSupportedVideoStreams(meta.streams);
           const micIdx = pickBestMicAudioStreamIndex(meta);
 
           await extractAudioWav16kMono(inputPath, wavPath, micIdx);
