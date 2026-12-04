@@ -8,6 +8,7 @@ const { promisify } = require("node:util");
 const { createHash, randomUUID } = require("node:crypto");
 const { createReadStream } = require("node:fs");
 const {
+  assertSupportedVideoStreams,
   fetchSafeUrl,
   isSafeRecipeId,
   readPositiveIntEnv,
@@ -1336,15 +1337,15 @@ async function probeVideoDimensions(filePath) {
     "-select_streams",
     "v:0",
     "-show_entries",
-    "stream=width,height",
+    "stream=codec_name,width,height",
     "-of",
     "default=noprint_wrappers=1:nokey=1",
     filePath,
   ]);
-  const [width, height] = String(stdout)
-    .trim()
-    .split(/\s+/)
-    .map((n) => Number(n));
+  const [codec, widthRaw, heightRaw] = String(stdout).trim().split(/\s+/);
+  assertSupportedVideoStreams([{ codec_type: "video", codec_name: codec }]);
+  const width = Number(widthRaw);
+  const height = Number(heightRaw);
   return {
     width: Number.isFinite(width) && width > 0 ? width : 0,
     height: Number.isFinite(height) && height > 0 ? height : 0,

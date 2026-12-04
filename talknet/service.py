@@ -891,6 +891,44 @@ def extract_video_metadata(
     }
 
 
+def assert_safe_video_codec(path: str) -> None:
+    """Reject video streams whose decoder is known to be vulnerable.
+
+    CVE-2026-8461 is a heap out-of-bounds write in FFmpeg's MagicYUV decoder.
+    The fix ships in FFmpeg 8.1.2; until the runtime is upgraded, refuse the
+    codec before any ffmpeg or OpenCV decode.
+    """
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=codec_name",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                "-analyzeduration",
+                "0",
+                "-probesize",
+                "1000000",
+                path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        # ffprobe is unavailable; let the downstream decode report its own error.
+        return
+    codec = (result.stdout or "").strip().lower()
+    if codec == "magicyuv":
+        raise TalkNetError("Unsupported video codec: magicyuv (CVE-2026-8461)")
+
+
 def run_talknet_pipeline(
     work_dir: str,
     raw_video_path: str,
@@ -909,6 +947,7 @@ def run_talknet_pipeline(
     4. Formats into the standardized JSON response schema.
     All operations are strictly bounded by timeout_sec against a monotonic deadline.
     """
+    assert_safe_video_codec(raw_video_path)
     dev = device or get_inference_device()
     deadline = time.monotonic() + timeout_sec
 

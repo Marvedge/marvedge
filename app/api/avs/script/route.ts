@@ -55,6 +55,22 @@ function parseLines(value: unknown): LineInput[] | null {
   return lines;
 }
 
+/**
+ * Parse untrusted model output as JSON data. Model output is never evaluated:
+ * the parsed fields are validated individually and only used as text.
+ */
+function parseModelObject(content: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(content);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 /** Rewrite a batch of per-step narration lines, preserving order and stepIds. */
 async function rewriteLines(
   openai: OpenAI,
@@ -85,23 +101,19 @@ async function rewriteLines(
 
   const content = completion.choices[0]?.message?.content ?? "{}";
   const rewritten = new Map<number, string>();
-  try {
-    const parsed = JSON.parse(content) as { segments?: unknown };
-    if (Array.isArray(parsed.segments)) {
-      for (const seg of parsed.segments) {
-        if (typeof seg !== "object" || seg === null) {
-          continue;
-        }
-        const rec = seg as Record<string, unknown>;
-        const i = Number(rec.i);
-        const text = typeof rec.text === "string" ? rec.text.trim() : "";
-        if (Number.isInteger(i) && text) {
-          rewritten.set(i, text);
-        }
+  const parsed = parseModelObject(content);
+  if (parsed && Array.isArray(parsed.segments)) {
+    for (const seg of parsed.segments) {
+      if (typeof seg !== "object" || seg === null) {
+        continue;
+      }
+      const rec = seg as Record<string, unknown>;
+      const i = Number(rec.i);
+      const text = typeof rec.text === "string" ? rec.text.trim() : "";
+      if (Number.isInteger(i) && text) {
+        rewritten.set(i, text);
       }
     }
-  } catch {
-    // Malformed JSON → fall back to the original text for every line below.
   }
 
   // Always return a line per input, falling back to the original text if the
@@ -129,13 +141,9 @@ async function rewriteRaw(openai: OpenAI, raw: string, tone: ScriptTone): Promis
   });
 
   const content = completion.choices[0]?.message?.content ?? "{}";
-  try {
-    const parsed = JSON.parse(content) as { text?: unknown };
-    if (typeof parsed.text === "string" && parsed.text.trim()) {
-      return parsed.text.trim();
-    }
-  } catch {
-    // fall through to the original text
+  const parsed = parseModelObject(content);
+  if (parsed && typeof parsed.text === "string" && parsed.text.trim()) {
+    return parsed.text.trim();
   }
   return raw;
 }
