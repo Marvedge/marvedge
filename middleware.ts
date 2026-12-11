@@ -90,6 +90,53 @@ const STATIC_ASSET_EXTENSIONS = new Set([
   "webmanifest",
 ]);
 
+// CVE-2026-44574 defense in depth: a query param whose name matches a
+// dynamic path segment (id, slug, domain) must not shadow the real segment
+// value. Strip only on dynamic page routes and only when the value differs
+// from the path segment, so legitimate params (e.g. /editor?demoId=, which
+// has no [demoId] segment, and the auth email/token params) are preserved.
+function dynamicSegmentValues(pathname: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  const decode = (value: string) => {
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
+  };
+  const view = pathname.match(/^\/view\/([^/]+)/);
+  const shareVideo = pathname.match(/^\/share\/video\/([^/]+)/);
+  const hub = pathname.match(/^\/hub\/([^/]+)(?:\/share\/([^/]+))?/);
+  const share = pathname.match(/^\/share\/([^/]+)/);
+  if (view) {
+    values.id = decode(view[1]);
+  }
+  if (shareVideo) {
+    values.id = decode(shareVideo[1]);
+  }
+  if (hub) {
+    values.domain = decode(hub[1]);
+    if (hub[2]) {
+      values.slug = decode(hub[2]);
+    }
+  } else if (share && !shareVideo) {
+    values.slug = decode(share[1]);
+  }
+  return values;
+}
+
+function stripCollidingParams(url: typeof NextRequest.prototype.nextUrl): boolean {
+  let changed = false;
+  for (const [name, segmentValue] of Object.entries(dynamicSegmentValues(url.pathname))) {
+    const paramValue = url.searchParams.get(name);
+    if (paramValue !== null && paramValue !== segmentValue) {
+      url.searchParams.delete(name);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 function isStaticAsset(pathname: string): boolean {
   const lastSlash = pathname.lastIndexOf("/");
   const lastSegment = pathname.slice(lastSlash + 1);
@@ -110,6 +157,13 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
   if (url.pathname.startsWith("/_next") || url.pathname.startsWith("/api")) {
     return NextResponse.next();
   }
+
+  // Clean colliding query params before any routing or auth decision, and
+  // run auth on the cleaned request when anything was stripped.
+  const strippedParams = stripCollidingParams(url);
+  const effectiveReq = strippedParams
+    ? new NextRequest(url.clone(), req as unknown as ConstructorParameters<typeof NextRequest>[1])
+    : req;
 
   // 1b. Protected routes always require auth — even if the URL contains a
   // dot (e.g. /dashboard.evil must NOT bypass). Checked before static files.
@@ -156,6 +210,12 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
       return NextResponse.redirect(`${protocol}://${targetDomain}${url.pathname}${url.search}`);
     }
 
+    // The rewrite inserts [domain] from the host; a ?domain= param must not
+    // shadow it.
+    if (url.searchParams.get("domain") !== null && url.searchParams.get("domain") !== domainKey) {
+      url.searchParams.delete("domain");
+    }
+
     // Rewrite path to /hub/[domainKey]/...
     url.pathname = `/hub/${domainKey}${url.pathname}`;
     return NextResponse.rewrite(url);
@@ -165,7 +225,15 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
   // Every app/(signed) route requires login. Public pages (/, /pricing,
   // /preview, /contact-us, /auth/*, /share/*, /hub/*, /reviews) stay open.
   if (isProtected) {
-    return (authMiddleware as (req: NextRequest, event: NextFetchEvent) => unknown)(req, event);
+    return (authMiddleware as (req: NextRequest, event: NextFetchEvent) => unknown)(
+      effectiveReq,
+      event
+    );
+  }
+
+  // Forward the cleaned URL so stripped params never reach the page.
+  if (strippedParams) {
+    return NextResponse.rewrite(url);
   }
 
   return NextResponse.next();
