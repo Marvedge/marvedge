@@ -366,6 +366,8 @@ describe("Task 36: Split-Screen & Blur Helpers", () => {
       const badSourcePayloads = [
         { ...validCanonicalPayload, source: null },
         { ...validCanonicalPayload, source: { width: 0, height: 1080, fps: 25, duration_sec: 4 } },
+        { ...validCanonicalPayload, source: { width: 1920.5, height: 1080, fps: 25, duration_sec: 4 } },
+        { ...validCanonicalPayload, source: { width: 1920, height: 1080.5, fps: 25, duration_sec: 4 } },
         { ...validCanonicalPayload, source: { width: 1920, height: -10, fps: 25, duration_sec: 4 } },
         { ...validCanonicalPayload, source: { width: 1920, height: 1080, fps: 0, duration_sec: 4 } },
         { ...validCanonicalPayload, source: { width: 1920, height: 1080, fps: 25, duration_sec: -1 } },
@@ -411,6 +413,10 @@ describe("Task 36: Split-Screen & Blur Helpers", () => {
         {
           ...validCanonicalPayload,
           speakers: [{ ...validCanonicalPayload.speakers[0], track_id: "" }],
+        },
+        {
+          ...validCanonicalPayload,
+          speakers: [{ ...validCanonicalPayload.speakers[0], track_id: 42 }],
         },
         {
           ...validCanonicalPayload,

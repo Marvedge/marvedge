@@ -228,9 +228,9 @@ function parseSpeakerTracks(rawContent, defaultFrameWidth) {
       !source ||
       typeof source !== "object" ||
       Array.isArray(source) ||
-      !Number.isFinite(source.width) ||
+      !Number.isInteger(source.width) ||
       source.width <= 0 ||
-      !Number.isFinite(source.height) ||
+      !Number.isInteger(source.height) ||
       source.height <= 0 ||
       !Number.isFinite(source.fps) ||
       source.fps <= 0 ||
@@ -287,10 +287,8 @@ function parseSpeakerTracks(rawContent, defaultFrameWidth) {
       }
 
       if (
-        s.track_id === undefined ||
-        s.track_id === null ||
-        (typeof s.track_id !== "string" && typeof s.track_id !== "number") ||
-        String(s.track_id).trim() === ""
+        typeof s.track_id !== "string" ||
+        s.track_id.trim() === ""
       ) {
         console.warn(
           `[split-screen] Warning: Canonical speaker at index ${i} is missing valid track_id; falling back to normal single-speaker crop.`
