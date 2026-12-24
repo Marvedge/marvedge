@@ -52,10 +52,13 @@ import { isRateLimited } from "@/app/lib/audio/rateLimit";
 import { after } from "next/server";
 import { POST } from "./route";
 
-function makePostRequest(body: unknown): NextRequest {
+function makePostRequest(
+  body: unknown,
+  extraHeaders: Record<string, string> = {}
+): NextRequest {
   return new NextRequest("http://localhost:3000/api/subtitles/create", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...extraHeaders },
     body: JSON.stringify(body),
   });
 }
@@ -119,5 +122,46 @@ describe("POST /api/subtitles/create URL security", () => {
     expect(prisma.videoJob.create).not.toHaveBeenCalled();
     expect(after).not.toHaveBeenCalled();
     expect(invokeGcpSubtitles).not.toHaveBeenCalled();
+  });
+  it("rejects worker requests without userId or demoId", async () => {
+    vi.stubEnv("CALLBACK_SECRET", "test-worker-secret");
+
+    const res = await POST(
+      makePostRequest(
+        { videoUrl: "https://example.com/v.mp4" },
+        { Authorization: "Bearer test-worker-secret" }
+      )
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      error: "Worker requests require userId or demoId",
+    });
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+    expect(prisma.videoJob.create).not.toHaveBeenCalled();
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it("rejects worker requests when the supplied demo has no owner", async () => {
+    vi.stubEnv("CALLBACK_SECRET", "test-worker-secret");
+    vi.mocked(prisma.demo.findUnique).mockResolvedValue(null as never);
+
+    const res = await POST(
+      makePostRequest(
+        {
+          videoUrl: "https://example.com/v.mp4",
+          demoId: "missing-demo",
+        },
+        { Authorization: "Bearer test-worker-secret" }
+      )
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      error: "A valid demo owner is required for worker requests",
+    });
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+    expect(prisma.videoJob.create).not.toHaveBeenCalled();
+    expect(after).not.toHaveBeenCalled();
   });
 });
