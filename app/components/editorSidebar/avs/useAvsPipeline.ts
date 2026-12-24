@@ -190,6 +190,7 @@ interface ExportInput {
  */
 async function exportAligned(input: ExportInput): Promise<string> {
   const res = await axios.post("/api/jobs/create", {
+    idempotencyKey: crypto.randomUUID(),
     videoUrl: input.aligned.videoUrl,
     title: input.title,
     description: "",
