@@ -96,6 +96,17 @@ describe("Retry-Safe Stage & Chunk Execution (Task 113)", () => {
     vi.restoreAllMocks();
   });
 
+  it("fails closed when the existing job data read fails", async () => {
+    mocks.findJob.mockRejectedValueOnce(new Error("database unavailable"));
+
+    await expect(
+      dispatchVideoJob("job-safety-1", "https://example.com/source.mp4", 30, {})
+    ).rejects.toThrow("database unavailable");
+
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.updateMany).not.toHaveBeenCalled();
+  });
+
   it("persists completed chunk immediately so a later chunk failure retains progress", async () => {
     // 3 chunks: duration = 30s (CHUNK_DURATION_SECONDS is 10s)
     // Chunk 0 succeeds, Chunk 1 fails, Chunk 2 will reject or be canceled

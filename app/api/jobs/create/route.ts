@@ -220,12 +220,10 @@ export async function dispatchVideoJob(
   normalizedPayload: Record<string, unknown>
 ): Promise<void> {
   // Load existing jobData to support idempotent chunk processing
-  const existingJob = await prisma.videoJob
-    .findUnique({
-      where: { id: jobId },
-      select: { jobData: true, status: true },
-    })
-    .catch(() => null);
+  const existingJob = await prisma.videoJob.findUnique({
+    where: { id: jobId },
+    select: { jobData: true, status: true },
+  });
 
   if (existingJob?.status === "COMPLETED" || existingJob?.status === "CANCELLED") {
     return;
