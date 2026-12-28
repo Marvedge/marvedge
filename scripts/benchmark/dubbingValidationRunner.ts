@@ -24,6 +24,12 @@
  */
 
 import { execSync, spawnSync } from "child_process";
+import ffmpegPath from "ffmpeg-static";
+import ffprobe from "ffprobe-static";
+if (!ffmpegPath) {
+  throw new Error("ffmpeg-static binary is unavailable on this platform.");
+}
+const ffmpegExecutable: string = ffmpegPath;
 import fs from "fs";
 import path from "path";
 
@@ -126,7 +132,7 @@ export function probeMediaFile(filePath: string): MediaProbeResult {
 
   try {
     const probeProc = spawnSync(
-      "ffprobe",
+      ffprobe.path,
       [
         "-v",
         "error",
@@ -154,7 +160,7 @@ export function probeMediaFile(filePath: string): MediaProbeResult {
   const hasAudio = audioStreams.length > 0;
 
   // FFmpeg decode pass
-  const decodeProc = spawnSync("ffmpeg", ["-v", "error", "-i", filePath, "-f", "null", "-"], {
+  const decodeProc = spawnSync(ffmpegExecutable, ["-v", "error", "-i", filePath, "-f", "null", "-"], {
     encoding: "utf-8",
   });
   const decodeExitCode = decodeProc.status ?? -1;
@@ -170,7 +176,7 @@ export function probeMediaFile(filePath: string): MediaProbeResult {
   if (hasAudio) {
     // Volume detection
     const volProc = spawnSync(
-      "ffmpeg",
+      ffmpegExecutable,
       ["-i", filePath, "-af", "volumedetect", "-f", "null", "-"],
       { encoding: "utf-8" }
     );
@@ -268,7 +274,7 @@ export function runDubbingValidationSuite(
   let ffprobeAvailable = false;
 
   try {
-    const ffmpegOut = execSync("ffmpeg -version", {
+    const ffmpegOut = execSync(`"${ffmpegExecutable}" -version`, {
       encoding: "utf-8",
       stdio: ["ignore", "pipe", "ignore"],
     });
@@ -277,7 +283,7 @@ export function runDubbingValidationSuite(
   } catch {}
 
   try {
-    const ffprobeOut = execSync("ffprobe -version", {
+    const ffprobeOut = execSync(`"${ffprobe.path}" -version`, {
       encoding: "utf-8",
       stdio: ["ignore", "pipe", "ignore"],
     });
@@ -290,7 +296,7 @@ export function runDubbingValidationSuite(
   const colExcerpt = path.join(mediaDir, "columbia", "col_excerpt_30s.mp4");
   if (fs.existsSync(colOriginal) && !fs.existsSync(colExcerpt)) {
     try {
-      execSync(`ffmpeg -y -ss 00:01:00 -to 00:01:30 -i "${colOriginal}" -c copy "${colExcerpt}"`, {
+      execSync(`"${ffmpegExecutable}" -y -ss 00:01:00 -to 00:01:30 -i "${colOriginal}" -c copy "${colExcerpt}"`, {
         stdio: "ignore",
       });
     } catch {

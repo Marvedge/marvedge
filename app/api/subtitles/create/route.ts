@@ -76,17 +76,7 @@ async function dispatchSubtitleJob(
     });
     const cues = normalizeCues(rawCues);
 
-    // Write ASS file to disk for immediate serving and worker access
-    try {
-      const captionsDir = path.resolve(process.cwd(), "public", "captions");
-      if (!fs.existsSync(captionsDir)) {
-        fs.mkdirSync(captionsDir, { recursive: true });
-      }
-      const assContent = generateAssContent(cues, 1920, 1080, undefined, language);
-      fs.writeFileSync(path.resolve(captionsDir, `${jobId}.ass`), assContent, "utf8");
-    } catch (fsErr) {
-      console.warn("[subtitles] Could not write local ASS file:", fsErr);
-    }
+    // Never write captions to public storage during dispatch.
 
     const completed = await prisma.$transaction(async (tx) => {
       const job = await tx.videoJob.findUnique({
@@ -235,14 +225,27 @@ export async function POST(req: NextRequest) {
 
     let userId: string;
     if (isWorkerAuth) {
-      if (typeof data.userId === "string" && data.userId) {
-        userId = data.userId;
-      } else if (demoId) {
-        const d = await prisma.demo.findUnique({ where: { id: demoId }, select: { userId: true } });
-        userId = d?.userId ?? "worker";
+      if (typeof data.userId === "string" && data.userId.trim()) {
+        userId = data.userId.trim();
+      } else if (typeof demoId === "string" && demoId.trim()) {
+        const d = await prisma.demo.findUnique({
+          where: { id: demoId },
+          select: { userId: true },
+        });
+
+        if (!d || typeof d.userId !== "string" || !d.userId.trim()) {
+          return NextResponse.json(
+            { error: "A valid demo owner is required for worker requests" },
+            { status: 400 }
+          );
+        }
+
+        userId = d.userId;
       } else {
-        const u = await prisma.user.findFirst({ select: { id: true } });
-        userId = u?.id ?? "worker";
+        return NextResponse.json(
+          { error: "Worker requests require userId or demoId" },
+          { status: 400 }
+        );
       }
     } else {
       const user = await prisma.user.findFirst({
@@ -303,6 +306,24 @@ export async function POST(req: NextRequest) {
 
     if (sync) {
       await dispatchSubtitleJob(jobRecord.id, videoUrl, normalizedLanguage, durationSeconds);
+
+      const completedJob = await prisma.videoJob.findUnique({
+        where: { id: jobRecord.id },
+        select: { status: true, error: true },
+      });
+
+      if (completedJob?.status !== "COMPLETED") {
+        return NextResponse.json(
+          {
+            success: false,
+            status: completedJob?.status?.toLowerCase() ?? "failed",
+            jobId: jobRecord.id,
+            error: completedJob?.error ?? "Subtitle generation did not complete",
+          },
+          { status: 500 }
+        );
+      }
+
       return NextResponse.json({
         success: true,
         status: "completed",

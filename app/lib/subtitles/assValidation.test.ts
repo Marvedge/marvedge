@@ -21,6 +21,7 @@ import {
 } from "./fixtures/whisperSample";
 import { isCloudinaryUploadConfigured } from "../cloudinaryUpload";
 import ffmpegPath from "ffmpeg-static";
+import ffprobe from "ffprobe-static";
 
 describe("Task-00067: ASS Generation Validation Suite", () => {
   let tempDirs: string[] = [];
@@ -34,7 +35,7 @@ describe("Task-00067: ASS Generation Validation Suite", () => {
   beforeAll(() => {
     // Assert FFmpeg and ffprobe are available in the test environment via statically linked binaries
     expect(() => execSync(`"${ffmpegPath}" -version`, { stdio: "ignore" })).not.toThrow();
-    expect(() => execSync("ffprobe -version", { stdio: "ignore" })).not.toThrow();
+    expect(() => execSync(`"${ffprobe.path}" -version`, { stdio: "ignore" })).not.toThrow();
   });
 
   afterEach(() => {
@@ -229,7 +230,7 @@ describe("Task-00067: ASS Generation Validation Suite", () => {
       expect(stat.size).toBeGreaterThan(1000); // Realistic valid MP4 container > 1KB
 
       // Assert video stream properties using ffprobe
-      const probeCmd = `ffprobe -v error -show_entries stream=codec_name,width,height,duration,nb_frames -of json "${mp4Path}"`;
+      const probeCmd = `"${ffprobe.path}" -v error -show_entries stream=codec_name,width,height,duration,nb_frames -of json "${mp4Path}"`;
       const probeOutput = execSync(probeCmd, { encoding: "utf8" });
       const probeData = JSON.parse(probeOutput);
 

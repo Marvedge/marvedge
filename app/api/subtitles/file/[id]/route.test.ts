@@ -164,7 +164,7 @@ describe("GET /api/subtitles/file/[id] (Task 112: Secure Caption Serving & Autho
     if (fs.existsSync(cachedFile)) fs.unlinkSync(cachedFile);
   });
 
-  it("serves pre-generated disk file from public/captions for authorized owner", async () => {
+  it("does not serve a private caption from the public disk cache", async () => {
     const testId = `test-track-${Date.now()}`;
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: "user-owner" } });
     vi.mocked(prisma.videoJob.findUnique).mockResolvedValue({
@@ -179,6 +179,7 @@ describe("GET /api/subtitles/file/[id] (Task 112: Secure Caption Serving & Autho
     if (!fs.existsSync(captionsDir)) {
       fs.mkdirSync(captionsDir, { recursive: true });
     }
+
     const filePath = path.resolve(captionsDir, `${testId}.ass`);
     const sampleAss = `[Script Info]\nScriptType: v4.00+\n[Events]\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Hello world\n`;
     fs.writeFileSync(filePath, sampleAss, "utf8");
@@ -186,18 +187,15 @@ describe("GET /api/subtitles/file/[id] (Task 112: Secure Caption Serving & Autho
     try {
       const [req, ctx] = makeGetRequest(testId);
       const res = await GET(req, ctx);
-      expect(res.status).toBe(200);
-      expect(res.headers.get("content-type")).toContain("text/x-ssa");
-      expect(res.headers.get("content-disposition")).toBe(`inline; filename="${testId}.ass"`);
-      const body = await res.text();
-      expect(body).toBe(sampleAss);
+
+      expect(res.status).toBe(404);
+      expect(await res.text()).not.toContain("Hello world");
     } finally {
       if (fs.existsSync(filePath)) {
         fs.unlinkSync(filePath);
       }
     }
   });
-
   it("dynamically generates ASS file from VideoJob database cues when disk file is absent", async () => {
     const testId = `job-cues-${Date.now()}`;
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: "user-owner" } });

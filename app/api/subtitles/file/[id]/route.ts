@@ -116,28 +116,33 @@ export async function GET(
       return NextResponse.json({ error: "Caption file not found" }, { status: 404 });
     }
 
+    // Public cache eligibility is independent of worker authentication.
+    const resourceIsPublic = Boolean(
+      job?.demo?.isPublic || demo?.isPublic || track?.demo?.isPublic
+    );
+
     // 3. Authorization check for non-worker requests
-    if (!isWorkerAuth) {
-      const isPublic = Boolean(
-        job?.demo?.isPublic || demo?.isPublic || track?.demo?.isPublic
-      );
+    if (!isWorkerAuth && !resourceIsPublic) {
+      const session = await getServerSession(authOptions);
+      if (!session?.user?.id) {
+        return NextResponse.json(
+          { error: "Unauthorized" },
+          { status: 401, headers: { "Cache-Control": "private, no-store" } }
+        );
+      }
 
-      if (!isPublic) {
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.id) {
-          return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
+      const currentUserId = session.user.id;
+      const isOwner =
+        job?.userId === currentUserId ||
+        job?.demo?.userId === currentUserId ||
+        demo?.userId === currentUserId ||
+        track?.demo?.userId === currentUserId;
 
-        const currentUserId = session.user.id;
-        const isOwner =
-          job?.userId === currentUserId ||
-          job?.demo?.userId === currentUserId ||
-          demo?.userId === currentUserId ||
-          track?.demo?.userId === currentUserId;
-
-        if (!isOwner) {
-          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-        }
+      if (!isOwner) {
+        return NextResponse.json(
+          { error: "Forbidden" },
+          { status: 403, headers: { "Cache-Control": "private, no-store" } }
+        );
       }
     }
 
@@ -146,14 +151,21 @@ export async function GET(
     const safeFilePath = path.resolve(captionsDir, `${id}.ass`);
 
     // Strict path-traversal guard
-    if (safeFilePath.startsWith(captionsDir) && fs.existsSync(safeFilePath)) {
+    const relativePath = path.relative(captionsDir, safeFilePath);
+    const isWithinCaptionsDir =
+      relativePath !== "" &&
+      relativePath !== ".." &&
+      !relativePath.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relativePath);
+
+    if (resourceIsPublic && isWithinCaptionsDir && fs.existsSync(safeFilePath)) {
       const assContent = fs.readFileSync(safeFilePath, "utf8");
       return new NextResponse(assContent, {
         status: 200,
         headers: {
           "Content-Type": "text/x-ssa; charset=utf-8",
           "Content-Disposition": `inline; filename="${id}.ass"`,
-          "Cache-Control": "public, max-age=3600",
+          "Cache-Control": resourceIsPublic ? "public, max-age=3600" : "private, no-store",
         },
       });
     }
@@ -187,14 +199,16 @@ export async function GET(
       const cues = normalizeCues(rawCues as SubtitleCue[]);
       const assContent = generateAssContent(cues, 1920, 1080, undefined, language);
 
-      // Cache to disk for subsequent fast serving
-      try {
-        if (!fs.existsSync(captionsDir)) {
-          fs.mkdirSync(captionsDir, { recursive: true });
+      // Only public captions may be cached in the publicly served directory.
+      if (resourceIsPublic) {
+        try {
+          if (!fs.existsSync(captionsDir)) {
+            fs.mkdirSync(captionsDir, { recursive: true });
+          }
+          fs.writeFileSync(safeFilePath, assContent, "utf8");
+        } catch {
+          // Non-fatal if public cache write fails
         }
-        fs.writeFileSync(safeFilePath, assContent, "utf8");
-      } catch {
-        // Non-fatal if cache write fails
       }
 
       return new NextResponse(assContent, {
@@ -202,7 +216,7 @@ export async function GET(
         headers: {
           "Content-Type": "text/x-ssa; charset=utf-8",
           "Content-Disposition": `inline; filename="${id}.ass"`,
-          "Cache-Control": "public, max-age=3600",
+          "Cache-Control": resourceIsPublic ? "public, max-age=3600" : "private, no-store",
         },
       });
     }

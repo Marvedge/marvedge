@@ -256,4 +256,35 @@ describe("subtitle dispatch persistence consistency", () => {
       log.mockRestore();
     }
   });
+  it("returns failure when synchronous dispatch fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.updateDemo.mockRejectedValueOnce(new Error("Demo write failed"));
+
+    try {
+      const response = await POST(
+        new NextRequest("http://localhost/api/subtitles/create", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            videoUrl: "https://example.com/video.mp4",
+            demoId: "demo-1",
+            language: "en",
+            sync: true,
+          }),
+        })
+      );
+
+      expect(response.status).toBe(500);
+      expect(await response.json()).toMatchObject({
+        success: false,
+        status: "failed",
+        jobId: "job-1",
+        error: "Demo write failed",
+      });
+      expect(record.status).toBe("FAILED");
+      expect(mocks.after).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
 });
