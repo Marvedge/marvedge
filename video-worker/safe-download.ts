@@ -198,6 +198,29 @@ export async function assertSafeDownloadUrl(
   return parsed;
 }
 
+// --- video decoder safety ---
+
+/**
+ * Video codecs we refuse to decode. CVE-2026-8461 is a heap out-of-bounds
+ * write in FFmpeg's MagicYUV decoder. The fix ships in FFmpeg 8.1.2, so reject
+ * the codec before any decode until the bundled binary is upgraded.
+ */
+const BLOCKED_VIDEO_CODECS = new Set(["magicyuv"]);
+
+export function assertSupportedVideoStreams(
+  streams: Array<{ codec_type?: string; codec_name?: string }> | undefined
+): void {
+  for (const stream of streams ?? []) {
+    if (stream.codec_type !== "video") {
+      continue;
+    }
+    const codec = String(stream.codec_name ?? "").toLowerCase();
+    if (BLOCKED_VIDEO_CODECS.has(codec)) {
+      throw new Error(`Refusing to decode unsupported video codec "${codec}" (CVE-2026-8461)`);
+    }
+  }
+}
+
 // --- drawtext font resolution (mirrors cloudrun-worker/render.js) ---
 
 const FONT_FILE_CANDIDATES: Record<string, string[]> = {

@@ -2,7 +2,7 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/lib/auth/options";
 import { prisma } from "@/app/lib/prisma";
-import { deleteCloudinaryVideoByUrl } from "@/app/lib/cloudinary-utils";
+import { deleteCloudinaryVideoByUrl, isManagedCloudinaryUrl } from "@/app/lib/cloudinary-utils";
 import { packageDemoHls } from "@/app/lib/hls/package";
 import { isSafeUrl } from "@/app/lib/safeUrl";
 
@@ -14,6 +14,9 @@ import { isSafeUrl } from "@/app/lib/safeUrl";
 // (POST /api/demos/[id]/hls) exists partly for that case — it resumes from the
 // worker's idempotency marker rather than starting over.
 export const maxDuration = 300;
+
+// Keep owner lists bounded so one account cannot force an unbounded query.
+const MAX_LIST_SIZE = 200;
 
 type SessionUser = {
   id?: string;
@@ -36,6 +39,15 @@ async function getCurrentUserId(user: SessionUser): Promise<string | null> {
   return dbUser?.id ?? null;
 }
 
+async function hasOwnedVideoJobForUrl(userId: string, exportedUrl: string): Promise<boolean> {
+  const job = await prisma.videoJob.findFirst({
+    where: { userId, exportedUrl },
+    select: { id: true },
+  });
+
+  return Boolean(job);
+}
+
 export async function GET() {
   try {
     const session = await getServerSession(authOptions);
@@ -51,6 +63,7 @@ export async function GET() {
     const exportedVideos = await prisma.exportedVideo.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
+      take: MAX_LIST_SIZE,
     });
 
     return NextResponse.json({ success: true, exportedVideos });
@@ -115,6 +128,15 @@ export async function POST(req: NextRequest) {
 
     // refuse to store urls the server must never fetch
     if (!isSafeUrl(exportedUrl)) {
+      return NextResponse.json({ error: "Exported URL is not allowed" }, { status: 400 });
+    }
+
+    // A managed Cloudinary URL is destroyed with operator credentials later, so
+    // the caller must have produced it before we persist a reference to it.
+    if (
+      isManagedCloudinaryUrl(exportedUrl) &&
+      !(await hasOwnedVideoJobForUrl(userId, exportedUrl))
+    ) {
       return NextResponse.json({ error: "Exported URL is not allowed" }, { status: 400 });
     }
     if (typeof sourceVideoUrl === "string" && sourceVideoUrl.trim().length > 0) {
@@ -225,7 +247,12 @@ export async function POST(req: NextRequest) {
 
       if (txResult.upserted) {
         if (txResult.previousUrl && txResult.previousUrl !== exportedUrl) {
-          await deleteCloudinaryVideoByUrl(txResult.previousUrl);
+          const shouldDestroy =
+            isManagedCloudinaryUrl(txResult.previousUrl) &&
+            (await hasOwnedVideoJobForUrl(userId, txResult.previousUrl));
+          if (shouldDestroy) {
+            await deleteCloudinaryVideoByUrl(txResult.previousUrl);
+          }
         }
 
         // OVL PR 8 — package HLS renditions for the export that just landed.
@@ -289,7 +316,14 @@ export async function DELETE(req: NextRequest) {
     }
 
     await prisma.exportedVideo.delete({ where: { id } });
-    await deleteCloudinaryVideoByUrl(record.exportedUrl);
+
+    if (
+      record.exportedUrl &&
+      isManagedCloudinaryUrl(record.exportedUrl) &&
+      (await hasOwnedVideoJobForUrl(userId, record.exportedUrl))
+    ) {
+      await deleteCloudinaryVideoByUrl(record.exportedUrl);
+    }
 
     if (record.demoId) {
       await prisma.demo

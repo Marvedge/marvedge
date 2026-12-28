@@ -8,6 +8,7 @@ const { promisify } = require("node:util");
 const { createHash, randomUUID } = require("node:crypto");
 const { createReadStream } = require("node:fs");
 const {
+  assertSupportedVideoStreams,
   fetchSafeUrl,
   isSafeRecipeId,
   readPositiveIntEnv,
@@ -1336,15 +1337,15 @@ async function probeVideoDimensions(filePath) {
     "-select_streams",
     "v:0",
     "-show_entries",
-    "stream=width,height",
+    "stream=codec_name,width,height",
     "-of",
     "default=noprint_wrappers=1:nokey=1",
     filePath,
   ]);
-  const [width, height] = String(stdout)
-    .trim()
-    .split(/\s+/)
-    .map((n) => Number(n));
+  const [codec, widthRaw, heightRaw] = String(stdout).trim().split(/\s+/);
+  assertSupportedVideoStreams([{ codec_type: "video", codec_name: codec }]);
+  const width = Number(widthRaw);
+  const height = Number(heightRaw);
   return {
     width: Number.isFinite(width) && width > 0 ? width : 0,
     height: Number.isFinite(height) && height > 0 ? height : 0,
@@ -1966,27 +1967,15 @@ async function packageHlsJob({ demoId, videoUrl, sourceHash: knownSourceHash, fo
 }
 
 async function getRecipeById(recipeId) {
-  const snap = await firestore
-    .collection(RECIPES_COLLECTION)
-    .doc(recipeId)
-    .get();
-  if (!snap.exists) {
+  const recipe = await jobstore.getRecipe(recipeId);
+  if (!recipe) {
     throw new Error(`Recipe not found: ${recipeId}`);
   }
-  return snap.data() || {};
+  return recipe;
 }
 
 async function updateChunkStatus(chunkId, patch) {
-  await firestore
-    .collection(CHUNKS_COLLECTION)
-    .doc(chunkId)
-    .set(
-      {
-        ...patch,
-        updatedAt: FieldValue.serverTimestamp(),
-      },
-      { merge: true },
-    );
+  await jobstore.setChunkStatus(chunkId, patch);
 }
 
 async function processChunkJob({
@@ -2014,7 +2003,7 @@ async function processChunkJob({
     rawBucket,
     rawObject: sourceObject,
     sourceUrl: videoUrl || null,
-    error: FieldValue.delete(),
+    error: null,
   });
 
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "marvedge-gcp-"));
@@ -2068,7 +2057,7 @@ async function processChunkJob({
       await updateChunkStatus(chunkId, {
         recipeId,
         status: "SKIPPED",
-        error: FieldValue.delete(),
+        error: null,
       });
       return {
         chunkId,
@@ -2104,7 +2093,7 @@ async function processChunkJob({
       status: "DONE",
       processedBucket,
       processedObject: destObject,
-      error: FieldValue.delete(),
+      error: null,
     });
 
     return {
@@ -2459,4 +2448,12 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, downloadFromUrl, isSafeChunkFilename, resolveChunkPath };
+module.exports = {
+  app,
+  downloadFromUrl,
+  isSafeChunkFilename,
+  resolveChunkPath,
+  getRecipeById,
+  updateChunkStatus,
+  processChunkJob,
+};

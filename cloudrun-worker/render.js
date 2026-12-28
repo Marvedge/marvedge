@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const {
+  assertSupportedVideoStreams,
   fetchSafeUrl,
   MAX_REDIRECTS,
   readPositiveIntEnv,
@@ -1056,6 +1057,7 @@ async function renderChunkFromRecipe({
       if (err) {
         return reject(err);
       }
+      assertSupportedVideoStreams(meta.streams);
       const videoStream = meta.streams.find((s) => s.codec_type === "video");
       resolve({
         hasAudio: meta.streams.some((s) => s.codec_type === "audio"),

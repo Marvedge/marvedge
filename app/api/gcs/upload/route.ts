@@ -14,9 +14,15 @@ import {
   getSignedUploadUrl,
   getSignedDownloadUrl,
   getObjectSize,
+  readObjectHead,
   deleteObject,
   toPublicUri,
 } from "@/app/lib/storage";
+import {
+  detectMediaMime,
+  mediaExtensionFor,
+  normalizedMediaType,
+} from "@/app/lib/uploads/mediaTypes";
 
 /**
  * Ceiling for non-video uploads (watermark logo, background image, generic).
@@ -24,27 +30,18 @@ import {
  */
 const MAX_GENERIC_UPLOAD_BYTES = 50 * 1024 * 1024;
 
-function sanitizeFilename(name: string) {
-  return name
-    .replace(/[^\w.\-]+/g, "_")
-    .replace(/_+/g, "_")
-    .slice(0, 120);
-}
-
-function extFromFilename(name: string) {
-  const idx = name.lastIndexOf(".");
-  if (idx === -1) return "";
-  return name.slice(idx + 1).toLowerCase();
-}
-
-function extFromContentType(contentType: string) {
-  const normalized = contentType.toLowerCase();
-  if (normalized.includes("video/webm")) return "webm";
-  if (normalized.includes("video/mp4")) return "mp4";
-  if (normalized.includes("image/png")) return "png";
-  if (normalized.includes("image/jpeg")) return "jpg";
-  return "";
-}
+/**
+ * Suffixes we mint for inline images, mapped to the MIME their bytes must
+ * actually carry. Video and audio are deliberately absent: their verification
+ * stays size-only so large uploads do not pay for a head read.
+ */
+const IMAGE_MIME_BY_SUFFIX: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  gif: "image/gif",
+  webp: "image/webp",
+};
 
 function toSafeKind(kind: unknown) {
   if (typeof kind !== "string") return "generic";
@@ -70,7 +67,8 @@ async function getCurrentUserId(sessionUser: { id?: string; email?: string | nul
  * Storage backend is controlled by STORAGE_PROVIDER env var ("aws" | "gcs").
  *
  * Also handles ?action=verify after the browser finishes uploading:
- *   checks the real stored size and deletes oversized objects.
+ *   checks the real stored size, checks image bytes against the minted
+ *   suffix, and deletes rejected objects.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -141,6 +139,34 @@ export async function POST(req: NextRequest) {
             { status: 400 }
           );
         }
+
+        // A client can PUT SVG/HTML bytes under an approved Content-Type. The
+        // suffix is derived from that MIME at mint time, so verify the stored
+        // bytes for inline images before accepting the upload.
+        const suffixMatch = object.toLowerCase().match(/\.([a-z0-9]+)$/);
+        const expectedImageMime =
+          suffixMatch && Object.prototype.hasOwnProperty.call(IMAGE_MIME_BY_SUFFIX, suffixMatch[1])
+            ? IMAGE_MIME_BY_SUFFIX[suffixMatch[1]]
+            : null;
+        if (expectedImageMime) {
+          let head: Buffer | null = null;
+          try {
+            head = await readObjectHead(bucketName, object);
+          } catch (error) {
+            console.error("[storage] upload head read error:", error);
+          }
+          if ((head ? detectMediaMime(head) : null) !== expectedImageMime) {
+            await deleteObject(bucketName, object).catch(() => undefined);
+            return NextResponse.json(
+              {
+                ok: false,
+                error: "Uploaded file content does not match its type and was removed.",
+              },
+              { status: 400 }
+            );
+          }
+        }
+
         return NextResponse.json({ ok: true, size });
       } catch (error) {
         console.error("[storage] upload verify error:", error);
@@ -190,39 +216,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Container and size limits — enforced here, not just client-side.
+    // A strict MIME allowlist replaces the old `image/*` check. image/svg+xml
+    // can carry script and must never be minted as an image upload.
+    const mediaType = normalizedMediaType(contentType);
+    if (!mediaType) {
+      return NextResponse.json(
+        { ok: false, error: "That file type is not supported for uploads." },
+        { status: 400 }
+      );
+    }
+
     if (videoKind) {
       const check = validateVideoUpload({
         filename: body.filename,
-        contentType,
+        contentType: mediaType,
         size: declaredSize,
       });
       if (!check.ok) {
         return NextResponse.json({ ok: false, error: check.error }, { status: 400 });
       }
-    } else {
-      // Non-video kinds (watermark logo, background image, generic) still mint
-      // bucket writes, so only media types are allowed — never executables,
-      // HTML, or bare octet-streams.
-      const baseType = contentType.split(";")[0].trim().toLowerCase();
-      const isMediaType =
-        baseType.startsWith("video/") ||
-        baseType.startsWith("image/") ||
-        baseType.startsWith("audio/");
-      if (!isMediaType) {
-        return NextResponse.json(
-          { ok: false, error: "That file type is not supported for uploads." },
-          { status: 400 }
-        );
-      }
-      // The size was validated before the branch, so this only checks the
-      // media type now. The /verify step still re-checks the stored bytes.
     }
 
-    const fallbackName = contentType.startsWith("video/") ? "upload.webm" : "upload.bin";
-    const safeOriginal = sanitizeFilename(body.filename || fallbackName);
-    const ext = extFromFilename(safeOriginal) || extFromContentType(contentType);
-    const suffix = ext ? `.${ext}` : "";
+    // The suffix comes only from the allowlisted MIME type. A client filename
+    // can no longer make an image object look like an SVG or an HTML file.
+    const suffix = `.${mediaExtensionFor(mediaType)}`;
     const objectKey = `uploads/${kind}/${userId}/${Date.now()}-${randomUUID()}${suffix}`;
 
     // Presigned PUT URL for the browser to upload directly to S3 (or GCS).
@@ -232,7 +249,7 @@ export async function POST(req: NextRequest) {
     const uploadUrl = await getSignedUploadUrl(
       bucketName,
       objectKey,
-      contentType,
+      mediaType,
       15 * 60 * 1000,
       uploadCapBytes
     );

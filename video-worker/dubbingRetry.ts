@@ -1,22 +1,43 @@
 import { UnrecoverableError } from "bullmq";
+import { VoiceStudioError } from "../app/lib/voicestudio/errors";
 
 interface DubbingRetryOptions {
   jobId: string;
   attemptsMade: number;
   maxAttempts: number;
+  claim?: () => Promise<boolean>;
   process: () => Promise<void>;
   persistFailure: (message: string) => Promise<void>;
 }
 
-function isRetryableDubbingError(error: unknown): boolean {
+export function isRetryableDubbingError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return true;
+  }
+
+  const errorWithMeta = error as { code?: string; isRetryable?: boolean };
+
+  if (
+    error.message.includes("VOICE_CLONING_CONSENT_REQUIRED") ||
+    errorWithMeta.code === "VOICE_CLONING_CONSENT_REQUIRED"
+  ) {
+    return false;
+  }
+
+  if (
+    error instanceof VoiceStudioError ||
+    (typeof errorWithMeta.isRetryable === "boolean" && typeof errorWithMeta.code === "string")
+  ) {
+    return Boolean(errorWithMeta.isRetryable);
   }
 
   if (
     error.message === "Missing ELEVENLABS_API_KEY" ||
     error.message === "ElevenLabs did not return a dubbing ID" ||
-    error.message.startsWith("ElevenLabs dubbing failed with status:")
+    error.message.startsWith("ElevenLabs dubbing failed with status:") ||
+    error.message === "Missing required videoUrl" ||
+    error.message.startsWith("Invalid payload") ||
+    error.message.startsWith("Invalid AVS dub job:")
   ) {
     return false;
   }
@@ -60,10 +81,15 @@ export async function runDubbingJobWithRetry({
   jobId,
   attemptsMade,
   maxAttempts,
+  claim,
   process,
   persistFailure,
 }: DubbingRetryOptions): Promise<void> {
   try {
+    if (claim && !(await claim())) {
+      return;
+    }
+
     await process();
   } catch (error) {
     const isFinalAttempt = attemptsMade + 1 >= maxAttempts;

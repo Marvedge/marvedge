@@ -20,8 +20,12 @@ import ffmpegStatic from "ffmpeg-static";
 import { buildFfmpegCropFilter, type CropTargetData } from "../app/types/editor/crop-target";
 import cloudinary from "../app/lib/cloudinary";
 
-if (ffmpegStatic) {
-  ffmpeg.setFfmpegPath(ffmpegStatic);
+const ffmpegPath = process.env.FFMPEG_PATH || ffmpegStatic;
+if (ffmpegPath) {
+  ffmpeg.setFfmpegPath(ffmpegPath);
+}
+if (process.env.FFPROBE_PATH) {
+  ffmpeg.setFfprobePath(process.env.FFPROBE_PATH);
 }
 
 export interface RenderReframedVideoOptions {
@@ -370,9 +374,36 @@ export async function defaultDownloadVideo(url: string, destPath: string): Promi
 }
 
 /**
+ * Refuse video codecs whose decoder is known to be vulnerable before FFmpeg
+ * touches the file. CVE-2026-8461 is a heap out-of-bounds write in the
+ * MagicYUV decoder; the fix ships in FFmpeg 8.1.2.
+ */
+function assertSafeVideoCodec(inputPath: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    ffmpeg.ffprobe(inputPath, (err, meta) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      for (const stream of meta.streams) {
+        if (stream.codec_type !== "video") {
+          continue;
+        }
+        const codec = String(stream.codec_name ?? "").toLowerCase();
+        if (codec === "magicyuv") {
+          reject(new Error(`Refusing to decode unsupported video codec "${codec}" (CVE-2026-8461)`));
+          return;
+        }
+      }
+      resolve();
+    });
+  });
+}
+
+/**
  * Executes fluent-ffmpeg with dynamic crop filter, libx264, aac, yuv420p, and +faststart.
  */
-function defaultRunFfmpeg(
+async function defaultRunFfmpeg(
   inputPath: string,
   outputPath: string,
   cropFilter: string,
@@ -381,6 +412,8 @@ function defaultRunFfmpeg(
   const timeoutMs = options.timeoutMs ?? 180000;
   const crf = options.crf ?? 23;
   const preset = options.preset ?? "fast";
+
+  await assertSafeVideoCodec(inputPath);
 
   return new Promise((resolve, reject) => {
     let timer: NodeJS.Timeout | null = null;

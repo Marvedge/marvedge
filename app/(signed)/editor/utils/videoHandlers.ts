@@ -878,6 +878,7 @@ export const exportVideo = async ({
     toast.loading("Sending job to server...", { id: toastId });
 
     const createRes = await axios.post("/api/jobs/create", {
+      idempotencyKey: crypto.randomUUID(),
       videoUrl: renderSourceUrl,
       title: sidebarTitle || "Untitled Demo",
       description: sidebarDescription || "",

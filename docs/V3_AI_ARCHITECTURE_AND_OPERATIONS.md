@@ -12,36 +12,36 @@
 ## Table of Contents
 
 1. [System Overview](#1-system-overview)
-   - 1.1 [Pipeline Purpose & Capabilities](#11-pipeline-purpose--capabilities)
+   - 1.1 [Pipeline Purpose &amp; Capabilities](#11-pipeline-purpose--capabilities)
    - 1.2 [Core Processing Stages](#12-core-processing-stages)
    - 1.3 [Synchronous Ingestion vs. Asynchronous Worker Execution](#13-synchronous-ingestion-vs-asynchronous-worker-execution)
-   - 1.4 [Queue Orchestration via BullMQ & Redis](#14-queue-orchestration-via-bullmq--redis)
-   - 1.5 [Result Propagation & State Persistence](#15-result-propagation--state-persistence)
-   - 1.6 [External Services & Cloud Topology](#16-external-services--cloud-topology)
+   - 1.4 [Queue Orchestration via BullMQ &amp; Redis](#14-queue-orchestration-via-bullmq--redis)
+   - 1.5 [Result Propagation &amp; State Persistence](#15-result-propagation--state-persistence)
+   - 1.6 [External Services &amp; Cloud Topology](#16-external-services--cloud-topology)
 2. [Architecture](#2-architecture)
    - 2.1 [End-to-End System Topology (Mermaid Diagram)](#21-end-to-end-system-topology-mermaid-diagram)
-   - 2.2 [Component Classification & Lifecycle Status](#22-component-classification--lifecycle-status)
+   - 2.2 [Component Classification &amp; Lifecycle Status](#22-component-classification--lifecycle-status)
 3. [Service Input/Output Contracts](#3-service-inputoutput-contracts)
    - 3.1 [Service Master Directory](#31-service-master-directory)
-   - 3.2 [Queue Lifecycle, Job Names & Retry Policies](#32-queue-lifecycle-job-names--retry-policies)
-   - 3.3 [Next.js Ingestion & Webhook Endpoints](#33-nextjs-ingestion--webhook-endpoints)
+   - 3.2 [Queue Lifecycle, Job Names &amp; Retry Policies](#32-queue-lifecycle-job-names--retry-policies)
+   - 3.3 [Next.js Ingestion &amp; Webhook Endpoints](#33-nextjs-ingestion--webhook-endpoints)
    - 3.4 [ML Gateway Internal Contracts (`ml-gateway`)](#34-ml-gateway-internal-contracts-ml-gateway)
    - 3.5 [AutoFlip Crop Target Contract (`autoflip`)](#35-autoflip-crop-target-contract-autoflip)
    - 3.6 [TalkNet Active Speaker Detection Contract (`talknet`)](#36-talknet-active-speaker-detection-contract-talknet)
-   - 3.7 [Dubbing Provider Abstraction (ElevenLabs & VoiceStudio)](#37-dubbing-provider-abstraction-elevenlabs--voicestudio)
+   - 3.7 [Dubbing Provider Abstraction (ElevenLabs &amp; VoiceStudio)](#37-dubbing-provider-abstraction-elevenlabs--voicestudio)
    - 3.8 [Cloud Run Worker API (`cloudrun-worker`)](#38-cloud-run-worker-api-cloudrun-worker)
 4. [Environment Variable Reference](#4-environment-variable-reference)
-   - 4.1 [Application & Database](#41-application--database)
-   - 4.2 [Redis & BullMQ Infrastructure](#42-redis--bullmq-infrastructure)
-   - 4.3 [ML Gateway & Worker Execution](#43-ml-gateway--worker-execution)
-   - 4.4 [AutoFlip & TalkNet Pipeline](#44-autoflip--talknet-pipeline)
-   - 4.5 [Captioning & Speech Transcription](#45-captioning--speech-transcription)
-   - 4.6 [Dubbing Providers & VoiceStudio](#46-dubbing-providers--voicestudio)
-   - 4.7 [Cloud Storage & CDN](#47-cloud-storage--cdn)
-   - 4.8 [AWS & GPU Infrastructure](#48-aws--gpu-infrastructure)
-   - 4.9 [Monitoring & Alerting Infrastructure](#49-monitoring--alerting-infrastructure)
+   - 4.1 [Application &amp; Database](#41-application--database)
+   - 4.2 [Redis &amp; BullMQ Infrastructure](#42-redis--bullmq-infrastructure)
+   - 4.3 [ML Gateway &amp; Worker Execution](#43-ml-gateway--worker-execution)
+   - 4.4 [AutoFlip &amp; TalkNet Pipeline](#44-autoflip--talknet-pipeline)
+   - 4.5 [Captioning &amp; Speech Transcription](#45-captioning--speech-transcription)
+   - 4.6 [Dubbing Providers &amp; VoiceStudio](#46-dubbing-providers--voicestudio)
+   - 4.7 [Cloud Storage &amp; CDN](#47-cloud-storage--cdn)
+   - 4.8 [AWS &amp; GPU Infrastructure](#48-aws--gpu-infrastructure)
+   - 4.9 [Monitoring &amp; Alerting Infrastructure](#49-monitoring--alerting-infrastructure)
 5. [Benchmark Execution](#5-benchmark-execution)
-   - 5.1 [Prerequisites & Host Requirements](#51-prerequisites--host-requirements)
+   - 5.1 [Prerequisites &amp; Host Requirements](#51-prerequisites--host-requirements)
    - 5.2 [Cloud Cost Benchmark Harness (`scripts/benchmark/cloudCostBenchmark.ts`)](#52-cloud-cost-benchmark-harness-scriptsbenchmarkcloudcostbenchmarkts)
    - 5.3 [Concurrent Load Testing Harness (`scripts/benchmark/concurrentLoadRunner.ts`)](#53-concurrent-load-testing-harness-scriptsbenchmarkconcurrentloadrunnerts)
    - 5.4 [In-VPC GPU Load Testing (`infra/gpu-deployment/in_vpc_load_test.mjs`)](#54-in-vpc-gpu-load-testing-infragpu-deploymentin_vpc_load_testmjs)
@@ -49,41 +49,41 @@
    - 5.6 [Interpreting Performance Telemetry](#56-interpreting-performance-telemetry)
    - 5.7 [Measured Benchmarks vs. Modeled Economic Projections](#57-measured-benchmarks-vs-modeled-economic-projections)
 6. [Stuck-Job Diagnosis and Recovery](#6-stuck-job-diagnosis-and-recovery)
-   - 6.1 [Operational Principles & Safety Guardrails](#61-operational-principles--safety-guardrails)
-   - 6.2 [Step 1: Identify Affected Job, Queue & Pipeline](#62-step-1-identify-affected-job-queue--pipeline)
-   - 6.3 [Step 2: Inspect Job State, Attempts & Stall Timers](#63-step-2-inspect-job-state-attempts--stall-timers)
-   - 6.4 [Step 3: Analyze Worker Logs & Error Signatures](#64-step-3-analyze-worker-logs--error-signatures)
-   - 6.5 [Step 4: Verify Redis Reachability & Network Saturation](#65-step-4-verify-redis-reachability--network-saturation)
-   - 6.6 [Step 5: Verify Application & ML Service Health](#66-step-5-verify-application--ml-service-health)
-   - 6.7 [Step 6: Diagnose GPU Worker Host & Preflight Gates](#67-step-6-diagnose-gpu-worker-host--preflight-gates)
-   - 6.8 [Step 7: Isolate External Vendor & API Failures](#68-step-7-isolate-external-vendor--api-failures)
-   - 6.9 [Step 8: Evaluate Retry Safety & Idempotency Boundary](#69-step-8-evaluate-retry-safety--idempotency-boundary)
+   - 6.1 [Operational Principles &amp; Safety Guardrails](#61-operational-principles--safety-guardrails)
+   - 6.2 [Step 1: Identify Affected Job, Queue &amp; Pipeline](#62-step-1-identify-affected-job-queue--pipeline)
+   - 6.3 [Step 2: Inspect Job State, Attempts &amp; Stall Timers](#63-step-2-inspect-job-state-attempts--stall-timers)
+   - 6.4 [Step 3: Analyze Worker Logs &amp; Error Signatures](#64-step-3-analyze-worker-logs--error-signatures)
+   - 6.5 [Step 4: Verify Redis Reachability &amp; Network Saturation](#65-step-4-verify-redis-reachability--network-saturation)
+   - 6.6 [Step 5: Verify Application &amp; ML Service Health](#66-step-5-verify-application--ml-service-health)
+   - 6.7 [Step 6: Diagnose GPU Worker Host &amp; Preflight Gates](#67-step-6-diagnose-gpu-worker-host--preflight-gates)
+   - 6.8 [Step 7: Isolate External Vendor &amp; API Failures](#68-step-7-isolate-external-vendor--api-failures)
+   - 6.9 [Step 8: Evaluate Retry Safety &amp; Idempotency Boundary](#69-step-8-evaluate-retry-safety--idempotency-boundary)
    - 6.10 [Step 9: Safe Job Recovery via BullMQ / Service Restarts](#610-step-9-safe-job-recovery-via-bullmq--service-restarts)
-   - 6.11 [Step 10: Verify Successful Callback & Metric Resolution](#611-step-10-verify-successful-callback--metric-resolution)
+   - 6.11 [Step 10: Verify Successful Callback &amp; Metric Resolution](#611-step-10-verify-successful-callback--metric-resolution)
 7. [Monitoring and Observability](#7-monitoring-and-observability)
    - 7.1 [Prometheus Metrics Endpoint (`GET /api/monitoring/metrics`)](#71-prometheus-metrics-endpoint-get-apimonitoringmetrics)
-   - 7.2 [Queue Depth & Stuck-Queue Latency Alerts](#72-queue-depth--stuck-queue-latency-alerts)
+   - 7.2 [Queue Depth &amp; Stuck-Queue Latency Alerts](#72-queue-depth--stuck-queue-latency-alerts)
    - 7.3 [Terminal Failure Rate Accounting](#73-terminal-failure-rate-accounting)
-   - 7.4 [GPU Compute & Vendor Spend Anomaly Tracking](#74-gpu-compute--vendor-spend-anomaly-tracking)
-   - 7.5 [Notification Dispatch & Webhook Masking](#75-notification-dispatch--webhook-masking)
-   - 7.6 [Alert State Persistence & Atomic Redis Transitions](#76-alert-state-persistence--atomic-redis-transitions)
+   - 7.4 [GPU Compute &amp; Vendor Spend Anomaly Tracking](#74-gpu-compute--vendor-spend-anomaly-tracking)
+   - 7.5 [Notification Dispatch &amp; Webhook Masking](#75-notification-dispatch--webhook-masking)
+   - 7.6 [Alert State Persistence &amp; Atomic Redis Transitions](#76-alert-state-persistence--atomic-redis-transitions)
    - 7.7 [Systemd Supervision of Alert Evaluator](#77-systemd-supervision-of-alert-evaluator)
-   - 7.8 [Telemetry Limitations & Data Granularity](#78-telemetry-limitations--data-granularity)
+   - 7.8 [Telemetry Limitations &amp; Data Granularity](#78-telemetry-limitations--data-granularity)
 8. [Known Limitations and Caveats](#8-known-limitations-and-caveats)
-   - 8.1 [AutoFlip I-Frame Decoding & Camera Motion](#81-autoflip-i-frame-decoding--camera-motion)
-   - 8.2 [VoiceStudio Legal, Licensing & Model Checkpoints](#82-voicestudio-legal-licensing--model-checkpoints)
-   - 8.3 [Commercial Fallback Prevention & Billing Bounds](#83-commercial-fallback-prevention--billing-bounds)
-   - 8.4 [Provisional Concurrency & Full-Pipeline Assumptions](#84-provisional-concurrency--full-pipeline-assumptions)
-   - 8.5 [GPU EC2 Cold-Start & Standby State](#85-gpu-ec2-cold-start--standby-state)
+   - 8.1 [AutoFlip I-Frame Decoding &amp; Camera Motion](#81-autoflip-i-frame-decoding--camera-motion)
+   - 8.2 [VoiceStudio Legal, Licensing &amp; Model Checkpoints](#82-voicestudio-legal-licensing--model-checkpoints)
+   - 8.3 [Commercial Fallback Prevention &amp; Billing Bounds](#83-commercial-fallback-prevention--billing-bounds)
+   - 8.4 [Provisional Concurrency &amp; Full-Pipeline Assumptions](#84-provisional-concurrency--full-pipeline-assumptions)
+   - 8.5 [GPU EC2 Cold-Start &amp; Standby State](#85-gpu-ec2-cold-start--standby-state)
    - 8.6 [Cloud Run Subtitle Job Cancellation Semantics](#86-cloud-run-subtitle-job-cancellation-semantics)
-   - 8.7 [Cross-Cloud Egress & Multi-Region Topology](#87-cross-cloud-egress--multi-region-topology)
+   - 8.7 [Cross-Cloud Egress &amp; Multi-Region Topology](#87-cross-cloud-egress--multi-region-topology)
    - 8.8 [Development vs. Production Operational Parity](#88-development-vs-production-operational-parity)
 9. [Deployment and Operational Reference](#9-deployment-and-operational-reference)
    - 9.1 [Local Developer Setup](#91-local-developer-setup)
    - 9.2 [Docker Compose Services](#92-docker-compose-services)
    - 9.3 [GPU Host Systemd Services](#93-gpu-host-systemd-services)
    - 9.4 [Health Check Verification](#94-health-check-verification)
-   - 9.5 [Safe Shutdown, Drain & Restart Sequences](#95-safe-shutdown-drain--restart-sequences)
+   - 9.5 [Safe Shutdown, Drain &amp; Restart Sequences](#95-safe-shutdown-drain--restart-sequences)
    - 9.6 [Production Security Architecture](#96-production-security-architecture)
 10. [Source-of-Truth References](#10-source-of-truth-references)
 
@@ -164,7 +164,9 @@ Queue orchestration relies on BullMQ backed by a centralized Redis instance (AWS
 
 Job state transitions follow a strict lifecycle recorded in PostgreSQL:
 
-$$\text{PENDING} \longrightarrow \text{PROCESSING} \longrightarrow \begin{cases} \text{COMPLETED} & (\text{with } exportedUrl \text{ and } jobData) \\ \text{FAILED} & (\text{with sanitized error description}) \end{cases}$$
+$$
+\text{PENDING} \longrightarrow \text{PROCESSING} \longrightarrow \begin{cases} \text{COMPLETED} & (\text{with } exportedUrl \text{ and } jobData) \\ \text{FAILED} & (\text{with sanitized error description}) \end{cases}
+$$
 
 - **State Persistence:** All operational records live in the `VideoJob` table managed by Prisma ORM.
 - **Progress Reporting:** Workers update the `progress` integer ($0$ to $100$) and update BullMQ job progress.
@@ -173,19 +175,19 @@ $$\text{PENDING} \longrightarrow \text{PROCESSING} \longrightarrow \begin{cases}
 
 ### 1.6 External Services & Cloud Topology
 
-| Provider       | Service / Resource             | Purpose in V3 Pipeline                                     | Criticality | Fallback Mechanism            |
-| :------------- | :----------------------------- | :--------------------------------------------------------- | :---------- | :---------------------------- |
-| **AWS**        | EC2 `g4dn.xlarge` (Tesla T4)   | GPU inference (AutoFlip, TalkNet, Reframe, Video Workers)  | Critical    | None (Primary compute engine) |
-| **AWS**        | ElastiCache / Upstash Redis    | BullMQ queues, rate limiting, alert state & metric buckets | Critical    | None (Fail-closed)            |
-| **AWS**        | RDS PostgreSQL 16              | Relational persistence (`User`, `Demo`, `VideoJob`)        | Critical    | None (Primary data store)     |
-| **AWS**        | S3 (`marvedge-raw-ap2`, etc.)  | Permanent media asset storage, raw inputs & rendered MP4s  | High        | Cold-standby GCS              |
-| **Cloudinary** | Media CDN & Direct Upload      | Browser direct unsigned uploads, video hosting & previews  | High        | Direct S3 storage fallback    |
-| **ElevenLabs** | Speech Synthesis & Dubbing API | Multilingual text-to-speech and turnkey video dubbing      | High        | Optional in-house VoiceStudio |
-| **Deepgram**   | Nova-2 Speech-to-Text API      | Word-level speech transcription for subtitle generation    | High        | Groq Whisper API              |
-| **Groq**       | Whisper Large v3 / Translation | Subtitle transcription and multi-language translation      | Medium      | Deepgram / OpenAI             |
-| **Resend**     | Transactional Email API        | User authentication OTPs and external monitoring alerts    | Medium      | Chat webhook alerts           |
-| **GCP**        | Cloud Run (`cloudrun-worker`)  | Containerized legacy dub-sync, HLS packaging & subtitles   | Medium      | AWS EC2 worker processing     |
-| **Cloudflare** | R2 Object Storage              | S3-compatible HLS chunk delivery & signed media assets     | Medium      | AWS S3                        |
+| Provider             | Service / Resource              | Purpose in V3 Pipeline                                     | Criticality | Fallback Mechanism            |
+| :------------------- | :------------------------------ | :--------------------------------------------------------- | :---------- | :---------------------------- |
+| **AWS**        | EC2 `g4dn.xlarge` (Tesla T4)  | GPU inference (AutoFlip, TalkNet, Reframe, Video Workers)  | Critical    | None (Primary compute engine) |
+| **AWS**        | ElastiCache / Upstash Redis     | BullMQ queues, rate limiting, alert state & metric buckets | Critical    | None (Fail-closed)            |
+| **AWS**        | RDS PostgreSQL 16               | Relational persistence (`User`, `Demo`, `VideoJob`)  | Critical    | None (Primary data store)     |
+| **AWS**        | S3 (`marvedge-raw-ap2`, etc.) | Permanent media asset storage, raw inputs & rendered MP4s  | High        | Cold-standby GCS              |
+| **Cloudinary** | Media CDN & Direct Upload       | Browser direct unsigned uploads, video hosting & previews  | High        | Direct S3 storage fallback    |
+| **ElevenLabs** | Speech Synthesis & Dubbing API  | Multilingual text-to-speech and turnkey video dubbing      | High        | Optional in-house VoiceStudio |
+| **Deepgram**   | Nova-2 Speech-to-Text API       | Word-level speech transcription for subtitle generation    | High        | Groq Whisper API              |
+| **Groq**       | Whisper Large v3 / Translation  | Subtitle transcription and multi-language translation      | Medium      | Deepgram / OpenAI             |
+| **Resend**     | Transactional Email API         | User authentication OTPs and external monitoring alerts    | Medium      | Chat webhook alerts           |
+| **GCP**        | Cloud Run (`cloudrun-worker`) | Containerized legacy dub-sync, HLS packaging & subtitles   | Medium      | AWS EC2 worker processing     |
+| **Cloudflare** | R2 Object Storage               | S3-compatible HLS chunk delivery & signed media assets     | Medium      | AWS S3                        |
 
 ---
 
@@ -281,23 +283,23 @@ flowchart TD
 
 To prevent architectural ambiguity, Marvedge explicitly classifies every component into one of four operational lifecycle tiers:
 
-| Component                       | Architecture Role                     | Lifecycle Status          | Deployment Model                               | Notes                                                         |
-| :------------------------------ | :------------------------------------ | :------------------------ | :--------------------------------------------- | :------------------------------------------------------------ |
-| **Next.js API & App**           | Frontend, API Gateway & Orchestration | **Production Active**     | Vercel Serverless                              | Enforces rate limits, authentication, and bounded validation. |
-| **PostgreSQL 16 (RDS)**         | System of Record                      | **Production Active**     | AWS RDS Multi-AZ (`ap-southeast-2`)            | Stores user identities, demo projects, and video job states.  |
-| **BullMQ & Redis**              | Distributed Job Queue & Metrics       | **Production Active**     | AWS ElastiCache / Upstash TLS                  | Orchestrates async workers; holds time-bucketed telemetry.    |
-| **Reframe Worker**              | Intelligent Crop Video Pipeline       | **Production Active**     | Systemd on AWS EC2 (`g4dn.xlarge`)             | Consumes `reframe-processing`; invokes ML Gateway.            |
-| **Video Worker**                | Subtitles, Dubbing & Audio Prep       | **Production Active**     | Systemd on AWS EC2 (`g4dn.xlarge`)             | Consumes `dubbing-processing`, `subtitle-processing`, etc.    |
-| **ML API Gateway**              | Local Python Reverse Proxy            | **Production Active**     | Systemd on AWS EC2 (`127.0.0.1:8000`)          | Internal VPC gateway; proxies to AutoFlip and TalkNet.        |
-| **AutoFlip Service**            | Facial Detection & Saliency Crop      | **Production Active**     | Systemd on AWS EC2 (`127.0.0.1:8002`)          | CPU-side YuNet ONNX face detection + MediaPipe AutoFlip.      |
-| **ElevenLabs Integration**      | Commercial Dubbing Provider           | **Production Active**     | Vendor Managed SaaS API                        | Default dubbing engine; Scale Tier pricing model.             |
-| **Deepgram Integration**        | Speech Transcription Engine           | **Production Active**     | Vendor Managed SaaS API                        | Primary transcription provider for timestamped subtitles.     |
-| **Monitoring Alerts Evaluator** | System SRE Alert Daemon               | **Production Active**     | Systemd Daemon (`scripts/monitoringAlerts.ts`) | Evaluates Redis state; dispatches Resend emails & webhooks.   |
-| **TalkNet Service**             | Active Speaker Detection              | **Operational (Opt-In)**  | Systemd on AWS EC2 (`127.0.0.1:8001`)          | PyTorch CUDA on Tesla T4; invoked via `/talknet` or combined. |
-| **VoiceStudio Service**         | Self-Hosted In-House TTS              | **Experimental / Opt-In** | Docker on Host (`127.0.0.1:3900`)              | GNU AGPL-3.0 application; OmniVoice CC-BY-NC 4.0 weights.     |
-| **Cloud Run Worker**            | Legacy Dub-Sync & Subtitles           | **Separately Deployed**   | GCP Cloud Run Container                        | Legacy service for `/avs-sync`, `/avs-dub`, and `/subtitles`. |
-| **Google Cloud Storage**        | Cold-Standby Object Storage           | **Standby Fallback**      | GCP Cloud Storage                              | Inactive by default; enabled only during AWS S3 outages.      |
-| **AWS Lambda Splitter**         | Chunk-Based Video Splitter            | **Planned / Inactive**    | AWS Lambda                                     | `USE_AWS_SPLITTER="false"`; pending serverless ffmpeg build.  |
+| Component                             | Architecture Role                     | Lifecycle Status                | Deployment Model                                 | Notes                                                               |
+| :------------------------------------ | :------------------------------------ | :------------------------------ | :----------------------------------------------- | :------------------------------------------------------------------ |
+| **Next.js API & App**           | Frontend, API Gateway & Orchestration | **Production Active**     | Vercel Serverless                                | Enforces rate limits, authentication, and bounded validation.       |
+| **PostgreSQL 16 (RDS)**         | System of Record                      | **Production Active**     | AWS RDS Multi-AZ (`ap-southeast-2`)            | Stores user identities, demo projects, and video job states.        |
+| **BullMQ & Redis**              | Distributed Job Queue & Metrics       | **Production Active**     | AWS ElastiCache / Upstash TLS                    | Orchestrates async workers; holds time-bucketed telemetry.          |
+| **Reframe Worker**              | Intelligent Crop Video Pipeline       | **Production Active**     | Systemd on AWS EC2 (`g4dn.xlarge`)             | Consumes `reframe-processing`; invokes ML Gateway.                |
+| **Video Worker**                | Subtitles, Dubbing & Audio Prep       | **Production Active**     | Systemd on AWS EC2 (`g4dn.xlarge`)             | Consumes `dubbing-processing`, `subtitle-processing`, etc.      |
+| **ML API Gateway**              | Local Python Reverse Proxy            | **Production Active**     | Systemd on AWS EC2 (`127.0.0.1:8000`)          | Internal VPC gateway; proxies to AutoFlip and TalkNet.              |
+| **AutoFlip Service**            | Facial Detection & Saliency Crop      | **Production Active**     | Systemd on AWS EC2 (`127.0.0.1:8002`)          | CPU-side YuNet ONNX face detection + MediaPipe AutoFlip.            |
+| **ElevenLabs Integration**      | Commercial Dubbing Provider           | **Production Active**     | Vendor Managed SaaS API                          | Default dubbing engine; Scale Tier pricing model.                   |
+| **Deepgram Integration**        | Speech Transcription Engine           | **Production Active**     | Vendor Managed SaaS API                          | Primary transcription provider for timestamped subtitles.           |
+| **Monitoring Alerts Evaluator** | System SRE Alert Daemon               | **Production Active**     | Systemd Daemon (`scripts/monitoringAlerts.ts`) | Evaluates Redis state; dispatches Resend emails & webhooks.         |
+| **TalkNet Service**             | Active Speaker Detection              | **Operational (Opt-In)**  | Systemd on AWS EC2 (`127.0.0.1:8001`)          | PyTorch CUDA on Tesla T4; invoked via `/talknet` or combined.     |
+| **VoiceStudio Service**         | Self-Hosted In-House TTS              | **Experimental / Opt-In** | Docker on Host (`127.0.0.1:3900`)              | GNU AGPL-3.0 application; OmniVoice CC-BY-NC 4.0 weights.           |
+| **Cloud Run Worker**            | Legacy Dub-Sync & Subtitles           | **Separately Deployed**   | GCP Cloud Run Container                          | Legacy service for `/avs-sync`, `/avs-dub`, and `/subtitles`. |
+| **Google Cloud Storage**        | Cold-Standby Object Storage           | **Standby Fallback**      | GCP Cloud Storage                                | Inactive by default; enabled only during AWS S3 outages.            |
+| **AWS Lambda Splitter**         | Chunk-Based Video Splitter            | **Planned / Inactive**    | AWS Lambda                                       | `USE_AWS_SPLITTER="false"`; pending serverless ffmpeg build.      |
 
 ---
 
@@ -305,30 +307,30 @@ To prevent architectural ambiguity, Marvedge explicitly classifies every compone
 
 ### 3.1 Service Master Directory
 
-| Service Name         | Primary Responsibility                                 | Runtime / Language      | Entry Point / Executable      | Network Bind / Queue                                                    | Health Check Mechanism             |
-| :------------------- | :----------------------------------------------------- | :---------------------- | :---------------------------- | :---------------------------------------------------------------------- | :--------------------------------- |
-| **Next.js API**      | Ingestion, validation, job dispatch, status polling    | Node.js 20 (Next.js 15) | `app/api/.../route.ts`        | HTTPS Port 443 / 3000                                                   | `GET /api/monitoring/metrics`      |
-| **Reframe Worker**   | Coordinates reframe execution, downloads, renders      | Node.js 20 LTS          | `reframe-worker/index.ts`     | BullMQ: `reframe-processing`                                            | BullMQ Redis heartbeat             |
-| **Video Worker**     | Executes dubbing, subtitles, and audio jobs            | Node.js 20 LTS          | `video-worker/index.ts`       | BullMQ: `dubbing-processing`, `subtitle-processing`, `audio-processing` | BullMQ Redis heartbeat             |
-| **ML API Gateway**   | Authenticates worker calls, routes to AutoFlip/TalkNet | Python 3.10+ (FastAPI)  | `ml-gateway/server.py`        | HTTP `127.0.0.1:8000`                                                   | `GET http://127.0.0.1:8000/health` |
-| **AutoFlip Service** | Decodes I-frames, runs YuNet ONNX, calculates crop     | Python 3.10+ (FastAPI)  | `autoflip/server.py`          | HTTP `127.0.0.1:8002`                                                   | `GET http://127.0.0.1:8002/health` |
-| **TalkNet Service**  | S3FD face tracking + TalkNet active speaker scoring    | Python 3.10+ (PyTorch)  | `talknet/server.py`           | HTTP `127.0.0.1:8001`                                                   | `GET http://127.0.0.1:8001/health` |
-| **VoiceStudio**      | Neural TTS speech synthesis                            | Python 3.11 (FastAPI)   | Container `ghcr.io/...`       | HTTP `127.0.0.1:3900`                                                   | `GET http://127.0.0.1:3900/health` |
-| **Cloud Run Worker** | Legacy video stitching, HLS packaging, AVS sync        | Node.js 20 LTS          | `cloudrun-worker/server.js`   | HTTP Port 8080                                                          | `GET http://<host>:8080/healthz`   |
-| **Alert Evaluator**  | Background anomaly evaluation and alert dispatch       | Node.js 20 LTS          | `scripts/monitoringAlerts.ts` | Process loop (interval 60s)                                             | Process liveness / Redis keys      |
+| Service Name               | Primary Responsibility                                 | Runtime / Language      | Entry Point / Executable                                                                                                                                                                    | Network Bind / Queue                                                          | Health Check Mechanism               |
+| :------------------------- | :----------------------------------------------------- | :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------- | :----------------------------------- |
+| **Next.js API**      | Ingestion, validation, job dispatch, status polling    | Node.js 20 (Next.js 15) | `app/api/reframe/route.ts`, `app/api/avs/dub/route.ts`, `app/api/dubbing/create/route.ts`, `app/api/jobs/[id]/route.ts` (representative entry points, not an exhaustive route list) | HTTPS Port 443 / 3000                                                         | `GET /api/monitoring/metrics`      |
+| **Reframe Worker**   | Coordinates reframe execution, downloads, renders      | Node.js 20 LTS          | `reframe-worker/index.ts`                                                                                                                                                                 | BullMQ: `reframe-processing`                                                | BullMQ Redis heartbeat               |
+| **Video Worker**     | Executes dubbing, subtitles, and audio jobs            | Node.js 20 LTS          | `video-worker/index.ts`                                                                                                                                                                   | BullMQ: `dubbing-processing`, `subtitle-processing`, `audio-processing` | BullMQ Redis heartbeat               |
+| **ML API Gateway**   | Authenticates worker calls, routes to AutoFlip/TalkNet | Python 3.10+ (FastAPI)  | `ml-gateway/server.py`                                                                                                                                                                    | HTTP `127.0.0.1:8000`                                                       | `GET http://127.0.0.1:8000/health` |
+| **AutoFlip Service** | Decodes I-frames, runs YuNet ONNX, calculates crop     | Python 3.10+ (FastAPI)  | `autoflip/server.py`                                                                                                                                                                      | HTTP `127.0.0.1:8002`                                                       | `GET http://127.0.0.1:8002/health` |
+| **TalkNet Service**  | S3FD face tracking + TalkNet active speaker scoring    | Python 3.10+ (PyTorch)  | `talknet/server.py`                                                                                                                                                                       | HTTP `127.0.0.1:8001`                                                       | `GET http://127.0.0.1:8001/health` |
+| **VoiceStudio**      | Neural TTS speech synthesis                            | Python 3.11 (FastAPI)   | Container `ghcr.io/...`                                                                                                                                                                   | HTTP `127.0.0.1:3900`                                                       | `GET http://127.0.0.1:3900/health` |
+| **Cloud Run Worker** | Legacy video stitching, HLS packaging, AVS sync        | Node.js 20 LTS          | `cloudrun-worker/server.js`                                                                                                                                                               | HTTP Port 8080                                                                | `GET http://<host>:8080/healthz`   |
+| **Alert Evaluator**  | Background anomaly evaluation and alert dispatch       | Node.js 20 LTS          | `scripts/monitoringAlerts.ts`                                                                                                                                                             | Process loop (interval 60s)                                                   | Process liveness / Redis keys        |
 
 ### 3.2 Queue Lifecycle, Job Names & Retry Policies
 
 Queue definitions are centralized in `app/lib/queue.ts` and consumed across workers.
 
-| Queue Identifier      | BullMQ Job Name                | Max Attempts | Backoff Policy                      | Retention (Complete) | Retention (Failed) | Dead-Letter / Fallback Action                      |
-| :-------------------- | :----------------------------- | :----------: | :---------------------------------- | :------------------: | :----------------: | :------------------------------------------------- |
-| `reframe-processing`  | `"reframe"`                    |    **3**     | Exponential (base $2000\text{ ms}$) |       100 jobs       |      500 jobs      | Immediate center-crop fallback on terminal failure |
-| `dubbing-processing`  | `"dubbing"`                    |    **2**     | Exponential (base $5000\text{ ms}$) |       200 jobs       |     1000 jobs      | Fail closed; record terminal failure in `VideoJob` |
-| `dubbing-processing`  | `"avs-dub"`                    |    **2**     | Exponential (base $5000\text{ ms}$) |       200 jobs       |     1000 jobs      | Graceful degradation to original source audio      |
-| `subtitle-processing` | `"subtitle-processing"`        |    **3**     | Exponential (base $5000\text{ ms}$) |       200 jobs       |     1000 jobs      | Fail closed; record terminal failure in `VideoJob` |
-| `audio-processing`    | `"trim"`, `"extract-metadata"` |    **3**     | Exponential (base $5000\text{ ms}$) |       200 jobs       |     1000 jobs      | Fail closed; discard clip updates                  |
-| `video-processing`    | `"clip-scoring"`               |    **3**     | Exponential (base $5000\text{ ms}$) |       200 jobs       |     1000 jobs      | Fail closed                                        |
+| Queue Identifier        | BullMQ Job Name                    | Max Attempts | Backoff Policy                        | Retention (Complete) | Retention (Failed) | Dead-Letter / Fallback Action                        |
+| :---------------------- | :--------------------------------- | :----------: | :------------------------------------ | :------------------: | :----------------: | :--------------------------------------------------- |
+| `reframe-processing`  | `"reframe"`                      | **3** | Exponential (base $2000\text{ ms}$) |       100 jobs       |      500 jobs      | Immediate center-crop fallback on terminal failure   |
+| `dubbing-processing`  | `"dubbing"`                      | **2** | Exponential (base $5000\text{ ms}$) |       200 jobs       |     1000 jobs     | Fail closed; record terminal failure in `VideoJob` |
+| `dubbing-processing`  | `"avs-dub"`                      | **2** | Exponential (base $5000\text{ ms}$) |       200 jobs       |     1000 jobs     | Graceful degradation to original source audio        |
+| `subtitle-processing` | `"subtitle-processing"`          | **3** | Exponential (base $5000\text{ ms}$) |       200 jobs       |     1000 jobs     | Fail closed; record terminal failure in `VideoJob` |
+| `audio-processing`    | `"trim"`, `"extract-metadata"` | **3** | Exponential (base $5000\text{ ms}$) |       200 jobs       |     1000 jobs     | Fail closed; discard clip updates                    |
+| `video-processing`    | `"clip-scoring"`                 | **3** | Exponential (base $5000\text{ ms}$) |       200 jobs       |     1000 jobs     | Fail closed                                          |
 
 ### 3.3 Next.js Ingestion & Webhook Endpoints
 
@@ -594,125 +596,125 @@ This reference documents the complete operational configuration across Marvedge 
 
 ### 4.1 Application & Database
 
-| Variable Name          | Purpose                             | Required / Optional | Consuming Service         | Default Value           | Secret  | Configuration Notes                                             |
-| :--------------------- | :---------------------------------- | :------------------ | :------------------------ | :---------------------- | :-----: | :-------------------------------------------------------------- |
-| `NODE_ENV`             | Sets execution runtime mode         | Required            | All services              | `development`           |   No    | `production` enables strict security checks.                    |
-| `DATABASE_URL`         | PostgreSQL connection string        | Required            | Next.js API, Video Worker | None                    | **Yes** | AWS RDS PostgreSQL 16 connection string with `sslmode=require`. |
-| `NEXTAUTH_URL`         | Canonical origin URL for NextAuth   | Required            | Next.js API               | `http://localhost:3000` |   No    | Must match production domain (e.g., `https://marvedge.com`).    |
-| `NEXTAUTH_SECRET`      | Key used to encrypt session cookies | Required            | Next.js API               | None                    | **Yes** | Random 32+ byte string generated via `openssl rand -hex 32`.    |
-| `NEXT_PUBLIC_APP_URL`  | Client-accessible base URL          | Required            | Web Client                | `http://localhost:3000` |   No    | Exposed to browser for constructing absolute share links.       |
-| `GOOGLE_CLIENT_ID`     | Google OAuth Client ID              | Optional            | Next.js API               | None                    |   No    | Used for Google Social Login.                                   |
-| `GOOGLE_CLIENT_SECRET` | Google OAuth Client Secret          | Optional            | Next.js API               | None                    | **Yes** | Guarded in secrets manager; never expose to client.             |
+| Variable Name            | Purpose                             | Required / Optional | Consuming Service         | Default Value             |    Secret    | Configuration Notes                                               |
+| :----------------------- | :---------------------------------- | :------------------ | :------------------------ | :------------------------ | :-----------: | :---------------------------------------------------------------- |
+| `NODE_ENV`             | Sets execution runtime mode         | Required            | All services              | `development`           |      No      | `production` enables strict security checks.                    |
+| `DATABASE_URL`         | PostgreSQL connection string        | Required            | Next.js API, Video Worker | None                      | **Yes** | AWS RDS PostgreSQL 16 connection string with `sslmode=require`. |
+| `NEXTAUTH_URL`         | Canonical origin URL for NextAuth   | Required            | Next.js API               | `http://localhost:3000` |      No      | Must match production domain (e.g., `https://marvedge.com`).    |
+| `NEXTAUTH_SECRET`      | Key used to encrypt session cookies | Required            | Next.js API               | None                      | **Yes** | Random 32+ byte string generated via `openssl rand -hex 32`.    |
+| `NEXT_PUBLIC_APP_URL`  | Client-accessible base URL          | Required            | Web Client                | `http://localhost:3000` |      No      | Exposed to browser for constructing absolute share links.         |
+| `GOOGLE_CLIENT_ID`     | Google OAuth Client ID              | Optional            | Next.js API               | None                      |      No      | Used for Google Social Login.                                     |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth Client Secret          | Optional            | Next.js API               | None                      | **Yes** | Guarded in secrets manager; never expose to client.               |
 
 ### 4.2 Redis & BullMQ Infrastructure
 
-| Variable Name                         | Purpose                                | Required / Optional | Consuming Service         | Default Value | Secret  | Configuration Notes                                                           |
-| :------------------------------------ | :------------------------------------- | :------------------ | :------------------------ | :------------ | :-----: | :---------------------------------------------------------------------------- |
+| Variable Name                           | Purpose                                | Required / Optional | Consuming Service         | Default Value |    Secret    | Configuration Notes                                                             |
+| :-------------------------------------- | :------------------------------------- | :------------------ | :------------------------ | :------------ | :-----------: | :------------------------------------------------------------------------------ |
 | `REDIS_URL`                           | Redis connection URL                   | Required            | API, Workers, Evaluator   | None          | **Yes** | `rediss://...` for TLS (ElastiCache / Upstash). Production rejects localhost. |
-| `ALLOW_LOCALHOST_REDIS_IN_PRODUCTION` | Bypasses localhost Redis check in prod | Optional            | Reframe Worker, Evaluator | `false`       |   No    | Must remain `false` in production. Only for local Docker integration testing. |
+| `ALLOW_LOCALHOST_REDIS_IN_PRODUCTION` | Bypasses localhost Redis check in prod | Optional            | Reframe Worker, Evaluator | `false`     |      No      | Must remain `false` in production. Only for local Docker integration testing. |
 
 ### 4.3 ML Gateway & Worker Execution
 
-| Variable Name                | Purpose                                   | Required / Optional | Consuming Service       | Default Value             | Secret  | Configuration Notes                                                              |
-| :--------------------------- | :---------------------------------------- | :------------------ | :---------------------- | :------------------------ | :-----: | :------------------------------------------------------------------------------- |
-| `BACKEND_URL`                | Application root for worker callbacks     | Required            | Reframe / Video Workers | `http://localhost:3000`   |   No    | Target URL where `/api/jobs/callback` is hosted.                                 |
-| `CALLBACK_SECRET`            | HMAC bearer secret for worker callbacks   | Required            | API, Workers            | None                      | **Yes** | Shared secret verifying worker authenticity. Production fails closed if missing. |
-| `REFRAME_ML_SERVICE_URL`     | Endpoint of the ML Gateway                | Required            | Reframe Worker          | `http://127.0.0.1:8000`   |   No    | Worker connects to Gateway on host loopback.                                     |
-| `REFRAME_ML_TIMEOUT_MS`      | ML inference timeout in milliseconds      | Optional            | Reframe Worker          | `180000` ($3\text{ min}$) |   No    | Bounded request timeout preventing stalled jobs.                                 |
-| `ML_GATEWAY_TOKEN`           | Shared secret header for ML Gateway       | Optional            | Worker, ML Gateway      | None                      | **Yes** | Passed via `x-gateway-token`. Required in production to secure gateway.          |
-| `ML_GATEWAY_ALLOW_INSECURE`  | Allows unauthenticated gateway calls      | Optional            | ML Gateway              | `false`                   |   No    | Development only. Fails closed in production if token is absent.                 |
-| `REFRAME_WORKER_CONCURRENCY` | Maximum concurrent jobs in Reframe Worker | Optional            | Reframe Worker          | `1`                       |   No    | Strict concurrency guardrail to prevent GPU VRAM exhaustion.                     |
-| `WORKER_CONCURRENCY`         | Maximum concurrent jobs in Video Worker   | Optional            | Video Worker            | `1`                       |   No    | Controls concurrency for video rendering and AVS dubbing.                        |
-| `AUDIO_WORKER_CONCURRENCY`   | Concurrency for audio metadata & trim     | Optional            | Video Worker            | `1`                       |   No    | Lightweight CPU tasks; can scale to 2–4 on multi-core hosts.                     |
+| Variable Name                  | Purpose                                   | Required / Optional | Consuming Service       | Default Value                 |    Secret    | Configuration Notes                                                              |
+| :----------------------------- | :---------------------------------------- | :------------------ | :---------------------- | :---------------------------- | :-----------: | :------------------------------------------------------------------------------- |
+| `BACKEND_URL`                | Application root for worker callbacks     | Required            | Reframe / Video Workers | `http://localhost:3000`     |      No      | Target URL where `/api/jobs/callback` is hosted.                               |
+| `CALLBACK_SECRET`            | HMAC bearer secret for worker callbacks   | Required            | API, Workers            | None                          | **Yes** | Shared secret verifying worker authenticity. Production fails closed if missing. |
+| `REFRAME_ML_SERVICE_URL`     | Endpoint of the ML Gateway                | Required            | Reframe Worker          | `http://127.0.0.1:8000`     |      No      | Worker connects to Gateway on host loopback.                                     |
+| `REFRAME_ML_TIMEOUT_MS`      | ML inference timeout in milliseconds      | Optional            | Reframe Worker          | `180000` ($3\text{ min}$) |      No      | Bounded request timeout preventing stalled jobs.                                 |
+| `ML_GATEWAY_TOKEN`           | Shared secret header for ML Gateway       | Optional            | Worker, ML Gateway      | None                          | **Yes** | Passed via `x-gateway-token`. Required in production to secure gateway.        |
+| `ML_GATEWAY_ALLOW_INSECURE`  | Allows unauthenticated gateway calls      | Optional            | ML Gateway              | `false`                     |      No      | Development only. Fails closed in production if token is absent.                 |
+| `REFRAME_WORKER_CONCURRENCY` | Maximum concurrent jobs in Reframe Worker | Optional            | Reframe Worker          | `1`                         |      No      | Strict concurrency guardrail to prevent GPU VRAM exhaustion.                     |
+| `WORKER_CONCURRENCY`         | Maximum concurrent jobs in Video Worker   | Optional            | Video Worker            | `1`                         |      No      | Controls concurrency for video rendering and AVS dubbing.                        |
+| `AUDIO_WORKER_CONCURRENCY`   | Concurrency for audio metadata & trim     | Optional            | Video Worker            | `1`                         |      No      | Lightweight CPU tasks; can scale to 2–4 on multi-core hosts.                    |
 
 ### 4.4 AutoFlip & TalkNet Pipeline
 
-| Variable Name           | Purpose                                      | Required / Optional | Consuming Service | Default Value                                          | Secret | Configuration Notes                                      |
-| :---------------------- | :------------------------------------------- | :------------------ | :---------------- | :----------------------------------------------------- | :----: | :------------------------------------------------------- |
+| Variable Name             | Purpose                                      | Required / Optional | Consuming Service | Default Value                                            | Secret | Configuration Notes                                        |
+| :------------------------ | :------------------------------------------- | :------------------ | :---------------- | :------------------------------------------------------- | :----: | :--------------------------------------------------------- |
 | `AUTOFILP_SERVICE_URL`  | Downstream URL for AutoFlip microservice     | Optional            | ML Gateway        | `http://127.0.0.1:8002`                                |   No   | Gateway proxies `/reframe` calls to this address.        |
 | `TALKNET_SERVICE_URL`   | Downstream URL for TalkNet microservice      | Optional            | ML Gateway        | `http://127.0.0.1:8001`                                |   No   | Gateway proxies `/talknet` calls to this address.        |
-| `AUTOFILP_BINARY_PATH`  | Path to compiled AutoFlip C++ binary         | Optional            | AutoFlip Service  | `/usr/local/bin/run_autoflip_to_json`                  |   No   | Standard location on GPU deployment host.                |
-| `AUTOFILP_GRAPH_PATH`   | Path to AutoFlip headless pbtxt graph        | Optional            | AutoFlip Service  | `/mediapipe/.../autoflip_headless_graph.pbtxt`         |   No   | Configures face detection & trajectory smoothing.        |
+| `AUTOFILP_BINARY_PATH`  | Path to compiled AutoFlip C++ binary         | Optional            | AutoFlip Service  | `/usr/local/bin/run_autoflip_to_json`                  |   No   | Standard location on GPU deployment host.                  |
+| `AUTOFILP_GRAPH_PATH`   | Path to AutoFlip headless pbtxt graph        | Optional            | AutoFlip Service  | `/mediapipe/.../autoflip_headless_graph.pbtxt`         |   No   | Configures face detection & trajectory smoothing.          |
 | `AUTOFILP_TIMEOUT_SEC`  | AutoFlip sub-process timeout in seconds      | Optional            | AutoFlip Service  | `150`                                                  |   No   | Terminated via `SIGKILL` if execution exceeds threshold. |
-| `TALKNET_S3FD_WEIGHTS`  | Path to S3FD PyTorch face detector weights   | Optional            | TalkNet Service   | `/opt/marvedge/talknet/weights/sfd_face.pth`           |   No   | Checked during preflight gate.                           |
-| `TALKNET_MODEL_WEIGHTS` | Path to TalkNet active speaker model weights | Optional            | TalkNet Service   | `/opt/marvedge/talknet/weights/pretrain_TalkSet.model` |   No   | Checked during preflight gate.                           |
-| `TALKNET_TIMEOUT_SEC`   | TalkNet inference timeout in seconds         | Optional            | TalkNet Service   | `150`                                                  |   No   | Bounded execution for speaker track scoring.             |
+| `TALKNET_S3FD_WEIGHTS`  | Path to S3FD PyTorch face detector weights   | Optional            | TalkNet Service   | `/opt/marvedge/talknet/weights/sfd_face.pth`           |   No   | Checked during preflight gate.                             |
+| `TALKNET_MODEL_WEIGHTS` | Path to TalkNet active speaker model weights | Optional            | TalkNet Service   | `/opt/marvedge/talknet/weights/pretrain_TalkSet.model` |   No   | Checked during preflight gate.                             |
+| `TALKNET_TIMEOUT_SEC`   | TalkNet inference timeout in seconds         | Optional            | TalkNet Service   | `150`                                                  |   No   | Bounded execution for speaker track scoring.               |
 
 ### 4.5 Captioning & Speech Transcription
 
-| Variable Name                         | Purpose                                      | Required / Optional | Consuming Service       | Default Value | Secret  | Configuration Notes                                        |
-| :------------------------------------ | :------------------------------------------- | :------------------ | :---------------------- | :------------ | :-----: | :--------------------------------------------------------- |
+| Variable Name                           | Purpose                                      | Required / Optional | Consuming Service       | Default Value |    Secret    | Configuration Notes                                        |
+| :-------------------------------------- | :------------------------------------------- | :------------------ | :---------------------- | :------------ | :-----------: | :--------------------------------------------------------- |
 | `DEEPGRAM_API_KEY`                    | Deepgram Nova-2 speech-to-text API key       | Required            | Video Worker, Cloud Run | None          | **Yes** | Primary transcription engine for word-level subtitle cues. |
 | `GROQ_API_KEY`                        | Groq API key for Whisper transcription       | Optional            | Subtitle Module         | None          | **Yes** | Fallback Whisper STT and translation engine.               |
 | `OPENAI_API_KEY`                      | OpenAI API key for script rewriting          | Optional            | AVS Module              | None          | **Yes** | Used for tone adjustments and translation structuring.     |
-| `SUBTITLE_TRANSLATE_ENABLED`          | Feature flag enabling subtitle translation   | Optional            | Next.js API             | `false`       |   No    | Toggles `/api/subtitles/translate` route availability.     |
-| `NEXT_PUBLIC_SUBTITLE_EDITOR_ENABLED` | UI flag enabling interactive subtitle editor | Optional            | Web Client              | `false`       |   No    | Exposes subtitle editing canvas in browser sidebar.        |
+| `SUBTITLE_TRANSLATE_ENABLED`          | Feature flag enabling subtitle translation   | Optional            | Next.js API             | `false`     |      No      | Toggles `/api/subtitles/translate` route availability.   |
+| `NEXT_PUBLIC_SUBTITLE_EDITOR_ENABLED` | UI flag enabling interactive subtitle editor | Optional            | Web Client              | `false`     |      No      | Exposes subtitle editing canvas in browser sidebar.        |
 
 ### 4.6 Dubbing Providers & VoiceStudio
 
-| Variable Name                  | Purpose                                         | Required / Optional | Consuming Service       | Default Value           | Secret  | Configuration Notes                                                                       |
-| :----------------------------- | :---------------------------------------------- | :------------------ | :---------------------- | :---------------------- | :-----: | :---------------------------------------------------------------------------------------- |
-| `DUBBING_PROVIDER`             | Active speech synthesis provider                | Optional            | Video Worker, Benchmark | `elevenlabs`            |   No    | Values: `elevenlabs` (default) or `voicestudio` (opt-in).                                 |
-| `ELEVENLABS_API_KEY`           | ElevenLabs commercial dubbing API key           | Required            | Video Worker, API       | None                    | **Yes** | Scale Tier account key. Never expose with `NEXT_PUBLIC_`.                                 |
-| `VOICESTUDIO_API_URL`          | Primary runtime API URL for VoiceStudio service | Optional            | VoiceStudio Adapter     | `http://127.0.0.1:3900` |   No    | Runtime service URL on host loopback consumed by `app/lib/voicestudio/client.ts`.         |
-| `VOICESTUDIO_URL`              | Benchmark harness VoiceStudio service URL       | Optional            | Benchmark Scripts       | `http://127.0.0.1:3900` |   No    | Benchmark-specific URL consumed by `scripts/benchmark/cloudCostBenchmark.ts`.             |
-| `VOICESTUDIO_API_KEY`          | Bearer token for VoiceStudio container          | Optional            | VoiceStudio Adapter     | None                    | **Yes** | Shared authentication token for container API (`OMNIVOICE_API_KEY`).                      |
-| `VOICESTUDIO_MODEL`            | Runtime TTS model checkpoint identifier         | Optional            | VoiceStudio Adapter     | `omnivoice`             |   No    | Default model checkpoint loaded in container and requested by adapter.                    |
-| `VOICESTUDIO_FALLBACK_TO_PAID` | Allows fallback to ElevenLabs on error          | Optional            | VoiceStudio Adapter     | `false`                 |   No    | **Must remain false** to prevent unexpected commercial billing surges on container error. |
+| Variable Name                    | Purpose                                         | Required / Optional | Consuming Service       | Default Value             |    Secret    | Configuration Notes                                                                             |
+| :------------------------------- | :---------------------------------------------- | :------------------ | :---------------------- | :------------------------ | :-----------: | :---------------------------------------------------------------------------------------------- |
+| `DUBBING_PROVIDER`             | Active speech synthesis provider                | Optional            | Video Worker, Benchmark | `elevenlabs`            |      No      | Values: `elevenlabs` (default) or `voicestudio` (opt-in).                                   |
+| `ELEVENLABS_API_KEY`           | ElevenLabs commercial dubbing API key           | Required            | Video Worker, API       | None                      | **Yes** | Scale Tier account key. Never expose with `NEXT_PUBLIC_`.                                     |
+| `VOICESTUDIO_API_URL`          | Primary runtime API URL for VoiceStudio service | Optional            | VoiceStudio Adapter     | `http://127.0.0.1:3900` |      No      | Runtime service URL on host loopback consumed by `app/lib/voicestudio/client.ts`.             |
+| `VOICESTUDIO_URL`              | Benchmark harness VoiceStudio service URL       | Optional            | Benchmark Scripts       | `http://127.0.0.1:3900` |      No      | Benchmark-specific URL consumed by `scripts/benchmark/cloudCostBenchmark.ts`.                 |
+| `VOICESTUDIO_API_KEY`          | Bearer token for VoiceStudio container          | Optional            | VoiceStudio Adapter     | None                      | **Yes** | Shared authentication token for container API (`OMNIVOICE_API_KEY`).                          |
+| `VOICESTUDIO_MODEL`            | Runtime TTS model checkpoint identifier         | Optional            | VoiceStudio Adapter     | `omnivoice`             |      No      | Default model checkpoint loaded in container and requested by adapter.                          |
+| `VOICESTUDIO_FALLBACK_TO_PAID` | Allows fallback to ElevenLabs on error          | Optional            | VoiceStudio Adapter     | `false`                 |      No      | **Must remain false** to prevent unexpected commercial billing surges on container error. |
 
 > [!NOTE]
 > Voice synthesis parameters such as speaker voice (e.g. `voice: "alloy"`), diffusion steps (`num_step: 16`), and request timeout duration ($120\text{ s}$) are configured via typed adapter options (`SpeechRequestOptions`) rather than direct host environment variables.
 
 ### 4.7 Cloud Storage & CDN
 
-| Variable Name                          | Purpose                                  | Required / Optional | Consuming Service    | Default Value            | Secret  | Configuration Notes                                            |
-| :------------------------------------- | :--------------------------------------- | :------------------ | :------------------- | :----------------------- | :-----: | :------------------------------------------------------------- |
-| `STORAGE_PROVIDER`                     | Active cloud storage driver              | Required            | Storage Module       | `aws`                    |   No    | Values: `aws` (primary S3) or `gcs` (cold-standby only).       |
-| `CLOUDINARY_CLOUD_NAME`                | Cloudinary tenant account name           | Required            | API, Workers         | None                     |   No    | Backend configuration for media asset uploads.                 |
-| `CLOUDINARY_API_KEY`                   | Cloudinary backend API key               | Required            | API, Workers         | None                     | **Yes** | Used to sign admin asset management calls.                     |
-| `CLOUDINARY_API_SECRET`                | Cloudinary backend API secret            | Required            | API, Workers         | None                     | **Yes** | Guarded secret; never expose to frontend.                      |
-| `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`    | Public Cloudinary cloud name             | Required            | Web Client           | None                     |   No    | Public browser client direct upload identifier.                |
-| `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Unsigned upload preset for source videos | Required            | Web Client           | None                     |   No    | Direct client-to-Cloudinary upload preset (`reframe_sources`). |
-| `RAW_BUCKET`                           | AWS S3 Bucket for raw ingested videos    | Required            | S3 Storage Module    | `marvedge-raw-ap2`       |   No    | Ingestion bucket in Sydney (`ap-southeast-2`).                 |
-| `PROCESSED_BUCKET`                     | AWS S3 Bucket for final rendered outputs | Required            | S3 Storage Module    | `marvedge-processed-ap2` |   No    | Export delivery bucket in Sydney (`ap-southeast-2`).           |
-| `R2_ACCOUNT_ID`                        | Cloudflare account ID for R2 storage     | Optional            | HLS Packaging Module | None                     |   No    | S3-compatible storage for video chunk streaming.               |
-| `R2_ACCESS_KEY_ID`                     | Cloudflare R2 access key ID              | Optional            | HLS Packaging Module | None                     | **Yes** | Authenticates R2 object uploads.                               |
-| `R2_SECRET_ACCESS_KEY`                 | Cloudflare R2 secret access key          | Optional            | HLS Packaging Module | None                     | **Yes** | Authenticates R2 object uploads.                               |
+| Variable Name                            | Purpose                                  | Required / Optional | Consuming Service    | Default Value              |    Secret    | Configuration Notes                                              |
+| :--------------------------------------- | :--------------------------------------- | :------------------ | :------------------- | :------------------------- | :-----------: | :--------------------------------------------------------------- |
+| `STORAGE_PROVIDER`                     | Active cloud storage driver              | Required            | Storage Module       | `aws`                    |      No      | Values: `aws` (primary S3) or `gcs` (cold-standby only).     |
+| `CLOUDINARY_CLOUD_NAME`                | Cloudinary tenant account name           | Required            | API, Workers         | None                       |      No      | Backend configuration for media asset uploads.                   |
+| `CLOUDINARY_API_KEY`                   | Cloudinary backend API key               | Required            | API, Workers         | None                       | **Yes** | Used to sign admin asset management calls.                       |
+| `CLOUDINARY_API_SECRET`                | Cloudinary backend API secret            | Required            | API, Workers         | None                       | **Yes** | Guarded secret; never expose to frontend.                        |
+| `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`    | Public Cloudinary cloud name             | Required            | Web Client           | None                       |      No      | Public browser client direct upload identifier.                  |
+| `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Unsigned upload preset for source videos | Required            | Web Client           | None                       |      No      | Direct client-to-Cloudinary upload preset (`reframe_sources`). |
+| `RAW_BUCKET`                           | AWS S3 Bucket for raw ingested videos    | Required            | S3 Storage Module    | `marvedge-raw-ap2`       |      No      | Ingestion bucket in Sydney (`ap-southeast-2`).                 |
+| `PROCESSED_BUCKET`                     | AWS S3 Bucket for final rendered outputs | Required            | S3 Storage Module    | `marvedge-processed-ap2` |      No      | Export delivery bucket in Sydney (`ap-southeast-2`).           |
+| `R2_ACCOUNT_ID`                        | Cloudflare account ID for R2 storage     | Optional            | HLS Packaging Module | None                       |      No      | S3-compatible storage for video chunk streaming.                 |
+| `R2_ACCESS_KEY_ID`                     | Cloudflare R2 access key ID              | Optional            | HLS Packaging Module | None                       | **Yes** | Authenticates R2 object uploads.                                 |
+| `R2_SECRET_ACCESS_KEY`                 | Cloudflare R2 secret access key          | Optional            | HLS Packaging Module | None                       | **Yes** | Authenticates R2 object uploads.                                 |
 
 ### 4.8 AWS & GPU Infrastructure
 
-| Variable Name           | Purpose                              | Required / Optional | Consuming Service   | Default Value    | Secret  | Configuration Notes                                       |
-| :---------------------- | :----------------------------------- | :------------------ | :------------------ | :--------------- | :-----: | :-------------------------------------------------------- |
-| `AWS_REGION`            | Target AWS deployment region         | Required            | All AWS SDK callers | `ap-southeast-2` |   No    | Sydney region for RDS, S3, and EC2 workers.               |
-| `AWS_ACCESS_KEY_ID`     | AWS IAM Access Key                   | Optional (Prod/CI)  | AWS SDK             | None             | **Yes** | Left blank locally (uses `aws login --profile marvedge`). |
-| `AWS_SECRET_ACCESS_KEY` | AWS IAM Secret Access Key            | Optional (Prod/CI)  | AWS SDK             | None             | **Yes** | Injected via AWS Secrets Manager or IAM instance profile. |
-| `AWS_SESSION_TOKEN`     | Temporary STS credentials token      | Optional            | AWS SDK             | None             | **Yes** | Required only when authenticating via temporary STS role. |
-| `USE_AWS_SPLITTER`      | Feature flag for AWS Lambda splitter | Optional            | Ingest Module       | `false`          |   No    | Kept `false` until serverless ffmpeg layer is cleared.    |
+| Variable Name             | Purpose                              | Required / Optional | Consuming Service   | Default Value      |    Secret    | Configuration Notes                                         |
+| :------------------------ | :----------------------------------- | :------------------ | :------------------ | :----------------- | :-----------: | :---------------------------------------------------------- |
+| `AWS_REGION`            | Target AWS deployment region         | Required            | All AWS SDK callers | `ap-southeast-2` |      No      | Sydney region for RDS, S3, and EC2 workers.                 |
+| `AWS_ACCESS_KEY_ID`     | AWS IAM Access Key                   | Optional (Prod/CI)  | AWS SDK             | None               | **Yes** | Left blank locally (uses `aws login --profile marvedge`). |
+| `AWS_SECRET_ACCESS_KEY` | AWS IAM Secret Access Key            | Optional (Prod/CI)  | AWS SDK             | None               | **Yes** | Injected via AWS Secrets Manager or IAM instance profile.   |
+| `AWS_SESSION_TOKEN`     | Temporary STS credentials token      | Optional            | AWS SDK             | None               | **Yes** | Required only when authenticating via temporary STS role.   |
+| `USE_AWS_SPLITTER`      | Feature flag for AWS Lambda splitter | Optional            | Ingest Module       | `false`          |      No      | Kept `false` until serverless ffmpeg layer is cleared.    |
 
 ### 4.9 Monitoring & Alerting Infrastructure
 
-| Variable Name                                        | Purpose                                     | Required / Optional | Consuming Service         | Default Value              | Secret  | Configuration Notes                                             |
-| :--------------------------------------------------- | :------------------------------------------ | :------------------ | :------------------------ | :------------------------- | :-----: | :-------------------------------------------------------------- |
-| `OVERLAYS_ROLLUP_SECRET`                             | Header secret for Prometheus metrics scrape | Required            | `/api/monitoring/metrics` | None                       | **Yes** | Sent in `x-marvedge-rollup-secret` header.                      |
-| `MONITORING_ALERT_EVALUATION_INTERVAL_SECONDS`       | Cadence of alert evaluation loop            | Optional            | Alert Evaluator           | `60` ($1\text{ min}$)      |   No    | Process loop interval for `scripts/monitoringAlerts.ts`.        |
-| `MONITORING_ALERT_COOLDOWN_SECONDS`                  | Cooldown period between firing alerts       | Optional            | Alert Evaluator           | `300` ($5\text{ min}$)     |   No    | Suppresses duplicate notifications during continuous breach.    |
-| `MONITORING_FAILURE_RATE_OBSERVATION_WINDOW_SECONDS` | Sliding window for job failure rates        | Optional            | Evaluator, Workers        | `300` ($5\text{ min}$)     |   No    | Must be configured as a whole-minute multiple.                  |
-| `MONITORING_FAILURE_RATE_MINIMUM_JOBS`               | Minimum job count before alerting on rate   | Optional            | Alert Evaluator           | `10`                       |   No    | Prevents single-job failures from spiking failure alarm.        |
-| `MONITORING_REFRAME_FAILURE_RATE_THRESHOLD`          | Failure ratio threshold for Reframe jobs    | Optional            | Alert Evaluator           | `0.2` ($20\%$)             |   No    | Breaches when failed / (completed + failed) exceeds ratio.      |
-| `MONITORING_DUBBING_FAILURE_RATE_THRESHOLD`          | Failure ratio threshold for Dubbing jobs    | Optional            | Alert Evaluator           | `0.2` ($20\%$)             |   No    | Breaches when failed / (completed + failed) exceeds ratio.      |
-| `MONITORING_REFRAME_STUCK_QUEUE_THRESHOLD_SECONDS`   | Age threshold for uncompleted reframe jobs  | Optional            | Alert Evaluator           | `300` ($5\text{ min}$)     |   No    | Ignores delayed retry backoffs; reports 0 when queue is empty.  |
-| `MONITORING_DUBBING_STUCK_QUEUE_THRESHOLD_SECONDS`   | Age threshold for uncompleted dubbing jobs  | Optional            | Alert Evaluator           | `600` ($10\text{ min}$)    |   No    | Accounts for longer turnaround of commercial dubbing APIs.      |
-| `MONITORING_REFRAME_QUEUE_DEPTH_THRESHOLD`           | Maximum waiting jobs in reframe queue       | Optional            | Alert Evaluator           | `100`                      |   No    | Queue backlog threshold.                                        |
-| `MONITORING_DUBBING_QUEUE_DEPTH_THRESHOLD`           | Maximum waiting jobs in dubbing queue       | Optional            | Alert Evaluator           | `50`                       |   No    | Queue backlog threshold.                                        |
-| `MONITORING_GPU_HOURLY_RATE_USD`                     | Hourly GPU compute rate for cost alerts     | Optional            | Alert Evaluator           | `0.7104`                   |   No    | AWS EC2 `g4dn.xlarge` Linux On-Demand rate in Sydney.           |
-| `MONITORING_GPU_SPEND_THRESHOLD_USD`                 | Cumulative GPU spend threshold in window    | Optional            | Alert Evaluator           | `25.0`                     |   No    | Operational estimate: $(runtime\_seconds / 3600) \times rate$.  |
-| `MONITORING_DUBBING_VENDOR_ESTIMATED_UNIT_COST_USD`  | Estimated unit cost per character for TTS   | Optional            | Alert Evaluator           | `0.0003`                   |   No    | Operational estimate rate for ElevenLabs character usage.       |
-| `MONITORING_DUBBING_VENDOR_SPEND_THRESHOLD_USD`      | Cumulative vendor spend threshold           | Optional            | Alert Evaluator           | `50.0`                     |   No    | Operational estimate: $characters \times unit\_cost$.           |
-| `MONITORING_ALERT_WEBHOOK_URL`                       | Outbound chat webhook endpoint              | Optional            | Alert Evaluator           | None                       | **Yes** | Slack, Discord, or Teams webhook URL. Masked in log output.     |
-| `MONITORING_ALERT_EMAIL_RECIPIENT`                   | Recipient email addresses for alerts        | Optional            | Alert Evaluator           | None                       |   No    | Comma-separated list (e.g. `oncall@marvedge.com`).              |
-| `MONITORING_ALERT_EMAIL_SENDER`                      | Verified sender email address               | Optional            | Alert Evaluator           | `alerts@marvedge.com`      |   No    | Must be a verified sender domain in Resend.                     |
-| `MONITORING_ALERT_DRY_RUN`                           | Disables network dispatch of alerts         | Optional            | Alert Evaluator           | `false`                    |   No    | When `true`, formats alerts and logs to stdout without sending. |
-| `MONITORING_ALERT_STATE_TTL_SECONDS`                 | Redis TTL for persisted alert state keys    | Optional            | Alert Evaluator           | `604800` ($7\text{ days}$) |   No    | Prevents unbounded Redis memory growth for state keys.          |
+| Variable Name                                          | Purpose                                     | Required / Optional | Consuming Service           | Default Value                  |    Secret    | Configuration Notes                                               |
+| :----------------------------------------------------- | :------------------------------------------ | :------------------ | :-------------------------- | :----------------------------- | :-----------: | :---------------------------------------------------------------- |
+| `OVERLAYS_ROLLUP_SECRET`                             | Header secret for Prometheus metrics scrape | Required            | `/api/monitoring/metrics` | None                           | **Yes** | Sent in `x-marvedge-rollup-secret` header.                      |
+| `MONITORING_ALERT_EVALUATION_INTERVAL_SECONDS`       | Cadence of alert evaluation loop            | Optional            | Alert Evaluator             | `60` ($1\text{ min}$)      |      No      | Process loop interval for `scripts/monitoringAlerts.ts`.        |
+| `MONITORING_ALERT_COOLDOWN_SECONDS`                  | Cooldown period between firing alerts       | Optional            | Alert Evaluator             | `300` ($5\text{ min}$)     |      No      | Suppresses duplicate notifications during continuous breach.      |
+| `MONITORING_FAILURE_RATE_OBSERVATION_WINDOW_SECONDS` | Sliding window for job failure rates        | Optional            | Evaluator, Workers          | `300` ($5\text{ min}$)     |      No      | Must be configured as a whole-minute multiple.                    |
+| `MONITORING_FAILURE_RATE_MINIMUM_JOBS`               | Minimum job count before alerting on rate   | Optional            | Alert Evaluator             | `10`                         |      No      | Prevents single-job failures from spiking failure alarm.          |
+| `MONITORING_REFRAME_FAILURE_RATE_THRESHOLD`          | Failure ratio threshold for Reframe jobs    | Optional            | Alert Evaluator             | `0.2` ($20\%$)             |      No      | Breaches when failed / (completed + failed) exceeds ratio.        |
+| `MONITORING_DUBBING_FAILURE_RATE_THRESHOLD`          | Failure ratio threshold for Dubbing jobs    | Optional            | Alert Evaluator             | `0.2` ($20\%$)             |      No      | Breaches when failed / (completed + failed) exceeds ratio.        |
+| `MONITORING_REFRAME_STUCK_QUEUE_THRESHOLD_SECONDS`   | Age threshold for uncompleted reframe jobs  | Optional            | Alert Evaluator             | `300` ($5\text{ min}$)     |      No      | Ignores delayed retry backoffs; reports 0 when queue is empty.    |
+| `MONITORING_DUBBING_STUCK_QUEUE_THRESHOLD_SECONDS`   | Age threshold for uncompleted dubbing jobs  | Optional            | Alert Evaluator             | `600` ($10\text{ min}$)    |      No      | Accounts for longer turnaround of commercial dubbing APIs.        |
+| `MONITORING_REFRAME_QUEUE_DEPTH_THRESHOLD`           | Maximum waiting jobs in reframe queue       | Optional            | Alert Evaluator             | `100`                        |      No      | Queue backlog threshold.                                          |
+| `MONITORING_DUBBING_QUEUE_DEPTH_THRESHOLD`           | Maximum waiting jobs in dubbing queue       | Optional            | Alert Evaluator             | `50`                         |      No      | Queue backlog threshold.                                          |
+| `MONITORING_GPU_HOURLY_RATE_USD`                     | Hourly GPU compute rate for cost alerts     | Optional            | Alert Evaluator             | `0.7104`                     |      No      | AWS EC2 `g4dn.xlarge` Linux On-Demand rate in Sydney.           |
+| `MONITORING_GPU_SPEND_THRESHOLD_USD`                 | Cumulative GPU spend threshold in window    | Optional            | Alert Evaluator             | `25.0`                       |      No      | Operational estimate: $(runtime\_seconds / 3600) \times rate$.  |
+| `MONITORING_DUBBING_VENDOR_ESTIMATED_UNIT_COST_USD`  | Estimated unit cost per character for TTS   | Optional            | Alert Evaluator             | `0.0003`                     |      No      | Operational estimate rate for ElevenLabs character usage.         |
+| `MONITORING_DUBBING_VENDOR_SPEND_THRESHOLD_USD`      | Cumulative vendor spend threshold           | Optional            | Alert Evaluator             | `50.0`                       |      No      | Operational estimate: $characters \times unit\_cost$.           |
+| `MONITORING_ALERT_WEBHOOK_URL`                       | Outbound chat webhook endpoint              | Optional            | Alert Evaluator             | None                           | **Yes** | Slack, Discord, or Teams webhook URL. Masked in log output.       |
+| `MONITORING_ALERT_EMAIL_RECIPIENT`                   | Recipient email addresses for alerts        | Optional            | Alert Evaluator             | None                           |      No      | Comma-separated list (e.g. `oncall@marvedge.com`).              |
+| `MONITORING_ALERT_EMAIL_SENDER`                      | Verified sender email address               | Optional            | Alert Evaluator             | `alerts@marvedge.com`        |      No      | Must be a verified sender domain in Resend.                       |
+| `MONITORING_ALERT_DRY_RUN`                           | Disables network dispatch of alerts         | Optional            | Alert Evaluator             | `false`                      |      No      | When `true`, formats alerts and logs to stdout without sending. |
+| `MONITORING_ALERT_STATE_TTL_SECONDS`                 | Redis TTL for persisted alert state keys    | Optional            | Alert Evaluator             | `604800` ($7\text{ days}$) |      No      | Prevents unbounded Redis memory growth for state keys.            |
 
 ---
 
@@ -744,18 +746,18 @@ The primary end-to-end benchmark harness measures throughput, latency percentile
 
 The benchmark suites are configured via command-line arguments rather than host environment variables:
 
-| CLI Option                 |  Type   |            Default             | Description                                                          |
-| :------------------------- | :-----: | :----------------------------: | :------------------------------------------------------------------- |
-| `--concurrency <int>`      | Integer |              `1`               | Number of simultaneous pipeline jobs executed (supports 1, 2, or 4). |
-| `--iterations <int>`       | Integer |              `1`               | Number of timed measurement iterations per stage.                    |
-| `--warmup <int>`           | Integer |              `0`               | Number of untimed warmup iterations to initialize GPU/model weights. |
-| `--stages <list>`          | String  | `reframe,avs,captions,dubbing` | Comma-separated list of pipeline stages to benchmark.                |
-| `--gpu-type <type>`        |  Enum   |              `L4`              | Target compute profile (`L4`, `T4`, `CPU`, `none`, `custom`).        |
-| `--hourly-rate <usd>`      |  Float  |        Provider Default        | Hourly compute rate override in USD (e.g., `0.7104` for Sydney T4).  |
-| `--provider-reframe`       |  Enum   |           `fixture`            | Reframe provider: `fixture` (synthetic) or `autoflip` (live).        |
-| `--provider-dubbing`       |  Enum   |           `fixture`            | Dubbing provider: `fixture`, `elevenlabs`, or `voicestudio`.         |
-| `--output-json <path>`     |  Path   |  `...cloud_cost_report.json`   | File destination for structured JSON telemetry.                      |
-| `--output-markdown <path>` |  Path   |   `...cloud_cost_report.md`    | File destination for human-readable Markdown report.                 |
+| CLI Option                   |  Type  |             Default             | Description                                                             |
+| :--------------------------- | :-----: | :------------------------------: | :---------------------------------------------------------------------- |
+| `--concurrency <int>`      | Integer |              `1`              | Number of simultaneous pipeline jobs executed (supports 1, 2, or 4).    |
+| `--iterations <int>`       | Integer |              `1`              | Number of timed measurement iterations per stage.                       |
+| `--warmup <int>`           | Integer |              `0`              | Number of untimed warmup iterations to initialize GPU/model weights.    |
+| `--stages <list>`          | String | `reframe,avs,captions,dubbing` | Comma-separated list of pipeline stages to benchmark.                   |
+| `--gpu-type <type>`        |  Enum  |              `L4`              | Target compute profile (`L4`, `T4`, `CPU`, `none`, `custom`). |
+| `--hourly-rate <usd>`      |  Float  |         Provider Default         | Hourly compute rate override in USD (e.g., `0.7104` for Sydney T4).   |
+| `--provider-reframe`       |  Enum  |           `fixture`           | Reframe provider: `fixture` (synthetic) or `autoflip` (live).       |
+| `--provider-dubbing`       |  Enum  |           `fixture`           | Dubbing provider: `fixture`, `elevenlabs`, or `voicestudio`.      |
+| `--output-json <path>`     |  Path  |  `...cloud_cost_report.json`  | File destination for structured JSON telemetry.                         |
+| `--output-markdown <path>` |  Path  |   `...cloud_cost_report.md`   | File destination for human-readable Markdown report.                    |
 
 #### 1. Zero-Cost Offline Fixture Run (Recommended for CI & Local Validation)
 
@@ -802,7 +804,7 @@ npx tsx scripts/benchmark/concurrentLoadRunner.ts
 ```
 
 - **What It Exercises:** Evaluates concurrency levels 1, 2, and 4; injects transient HTTP 504 gateway timeouts to verify BullMQ retry loops; injects malformed crop boxes to verify automatic center-crop fallback.
-- **Outputs:** Generates structured latency percentiles (P50, P90, P95, P99) and writes a markdown summary to `benchmark_results/concurrent_load_report.md`.
+- **Outputs:** The runner prints a human-readable Markdown summary with latency percentiles (P50, P90, P95, P99) directly to the terminal and saves machine-readable benchmark results to `benchmark_results/task_00095_local_concurrent_load_report.json`, relative to the directory the command is run from. The `benchmark_results` folder is created if it does not exist. It does not currently generate a separate Markdown report file.
 
 ### 5.4 In-VPC GPU Load Testing (`infra/gpu-deployment/in_vpc_load_test.mjs`)
 
@@ -837,34 +839,45 @@ bash scripts/benchmark/run_voicestudio_host.sh
 Benchmark reports emit standardized metrics defined as follows:
 
 - **Real-Time Factor (RTF):**
-  $$\text{RTF} = \frac{\text{Processing Execution Duration (seconds)}}{\text{Input Media Duration (seconds)}}$$
+
+  $$
+  \text{RTF} = \frac{\text{Processing Execution Duration (seconds)}}{\text{Input Media Duration (seconds)}}
+  $$
+
   - $\text{RTF} < 1.0$: Faster than real-time (e.g., $0.08\text{x}$ means a 60-second video processes in $4.8$ seconds).
   - $\text{RTF} > 1.0$: Slower than real-time.
 - **Throughput Multiplier ($\text{Speedup}$):**
-  $$\text{Speedup} = \frac{1}{\text{RTF}}$$
+
+  $$
+  \text{Speedup} = \frac{1}{\text{RTF}}
+  $$
+
   (e.g., AutoFlip on T4 achieves $\sim 12.4\text{x}$ real-time speedup).
 - **Latency Percentiles ($P50$, $P95$, $P99$):** Measured in seconds. P95 represents the latency boundary that 95% of processed jobs fell beneath.
 - **VRAM Utilization (MiB):** Peak GPU memory allocated by CUDA processes during model execution (monitored via non-blocking `nvidia-smi` queries).
 - **Resident Set Size (RSS):** Peak host RAM allocated by the Node.js or Python worker processes.
 - **Estimated Cost per Media Minute:**
-  $$\text{Cost / min} = (\text{Worker RTF} \times \text{Hourly Compute Rate} / 60) + \text{Vendor Unit Rate}$$
+
+  $$
+  \text{Cost / min} = (\text{Worker RTF} \times \text{Hourly Compute Rate} / 60) + \text{Vendor Unit Rate}
+  $$
 
 ### 5.7 Measured Benchmarks vs. Modeled Economic Projections
 
 Engineering documentation must rigorously distinguish empirical measurements from modeled assumptions:
 
-| Pipeline Stage               | Metric             | Empirical Measurement                               | Modeled Economic Projection   | Provenance & Validation                                                               |
-| :--------------------------- | :----------------- | :-------------------------------------------------- | :---------------------------- | :------------------------------------------------------------------------------------ |
-| **AutoFlip (Reframing)**     | Throughput / RTF   | **$12.4\text{x}$ real-time ($0.0806\text{x}$ RTF)** | —                             | Measured on Tesla T4 across 8 regression videos ($6.8\text{ hrs}$).                   |
-| **YuNet ONNX Face Detect**   | Peak GPU VRAM      | **$3\text{ MiB}$ VRAM**                             | —                             | Measured: YuNet runs CPU-side; leaves GPU VRAM for TalkNet.                           |
-| **VoiceStudio (TTS)**        | Speed / RTF        | **$0.3806\text{x}$ RTF ($2.63\text{x}$ real-time)** | —                             | Empirically measured: $380.3\text{ s}$ compute for $999.3\text{ s}$ speech on T4.     |
-| **VoiceStudio Unit Cost**    | Compute Cost / min | —                                                   | **`$0.0045 / min`**           | Modeled: $(0.3806 / 60) \times \$0.7104\text{/hr}$ at Sydney Linux On-Demand.         |
-| **Hybrid Dubbing (TTS)**     | TTS Cost / min     | —                                                   | **`$0.1620 / min`**           | Modeled: $900\text{ chars/min} \times \$0.00018\text{/char}$ (ElevenLabs Scale Tier). |
-| **Hybrid Dubbing (Non-TTS)** | Compute RTF        | —                                                   | **`0.25x RTF (Provisional)`** | **Provisional engineering assumption** pending live production traffic.               |
-| **Hybrid Dubbing (Non-TTS)** | Compute Cost / min | —                                                   | **`$0.0030 / min`**           | Modeled: $(0.25 / 60) \times \$0.7104\text{/hr}$ at Sydney Linux On-Demand.           |
-| **Total Hybrid Dubbing**     | All-in COGS / min  | —                                                   | **`~$0.1650 / min`**          | Sum of modeled ElevenLabs TTS + provisional GPU compute.                              |
-| **Turnkey Dubbing (v1)**     | SaaS Cost / min    | —                                                   | **`$0.33 to $0.50 / min`**    | Official ElevenLabs SaaS turnkey pricing documentation.                               |
-| **Turnkey Dubbing (v2)**     | SaaS Cost / min    | —                                                   | **`$2.20 / min`**             | Official ElevenLabs SaaS high-fidelity dubbing pricing.                               |
+| Pipeline Stage                     | Metric             | Empirical Measurement                                         | Modeled Economic Projection           | Provenance & Validation                                                                 |
+| :--------------------------------- | :----------------- | :------------------------------------------------------------ | :------------------------------------ | :-------------------------------------------------------------------------------------- |
+| **AutoFlip (Reframing)**     | Throughput / RTF   | **$12.4\text{x}$ real-time ($0.0806\text{x}$ RTF)** | —                                    | Measured on Tesla T4 across 8 regression videos ($6.8\text{ hrs}$).                   |
+| **YuNet ONNX Face Detect**   | Peak GPU VRAM      | **$3\text{ MiB}$ VRAM**                               | —                                    | Measured: YuNet runs CPU-side; leaves GPU VRAM for TalkNet.                             |
+| **VoiceStudio (TTS)**        | Speed / RTF        | **$0.3806\text{x}$ RTF ($2.63\text{x}$ real-time)** | —                                    | Empirically measured: $380.3\text{ s}$ compute for $999.3\text{ s}$ speech on T4.   |
+| **VoiceStudio Unit Cost**    | Compute Cost / min | —                                                            | **`$0.0045 / min`**           | Modeled: $(0.3806 / 60) \times \$0.7104\text{/hr}$ at Sydney Linux On-Demand.         |
+| **Hybrid Dubbing (TTS)**     | TTS Cost / min     | —                                                            | **`$0.1620 / min`**           | Modeled: $900\text{ chars/min} \times \$0.00018\text{/char}$ (ElevenLabs Scale Tier). |
+| **Hybrid Dubbing (Non-TTS)** | Compute RTF        | —                                                            | **`0.25x RTF (Provisional)`** | **Provisional engineering assumption** pending live production traffic.           |
+| **Hybrid Dubbing (Non-TTS)** | Compute Cost / min | —                                                            | **`$0.0030 / min`**           | Modeled: $(0.25 / 60) \times \$0.7104\text{/hr}$ at Sydney Linux On-Demand.           |
+| **Total Hybrid Dubbing**     | All-in COGS / min  | —                                                            | **`~$0.1650 / min`**          | Sum of modeled ElevenLabs TTS + provisional GPU compute.                                |
+| **Turnkey Dubbing (v1)**     | SaaS Cost / min    | —                                                            | **`$0.33 to $0.50 / min`**    | Official ElevenLabs SaaS turnkey pricing documentation.                                 |
+| **Turnkey Dubbing (v2)**     | SaaS Cost / min    | —                                                            | **`$2.20 / min`**             | Official ElevenLabs SaaS high-fidelity dubbing pricing.                                 |
 
 ---
 
@@ -885,7 +898,28 @@ When diagnosing pipeline incidents, on-call operators must uphold strict operati
 
 ### 6.2 Step 1: Identify Affected Job, Queue & Pipeline
 
-Identify the failing job record from user reports or monitoring alerts:
+Identify the failing job record before querying the database. For reframe jobs the BullMQ job ID is the same as the application job ID (`VideoJob.id`): the reframe API creates the database record first and then enqueues the job with that ID. Verify this in the creating route before assuming it for other pipelines.
+
+To obtain the job ID:
+
+1. **From the user.** The job ID is returned when the job is submitted, and the editor uses it to poll `GET /api/jobs/[id]`. Ask the reporter for it, or find it in the browser's network requests for the failed session.
+2. **From logs.** If the user cannot provide it, inspect the application and worker logs around the reported failure time and correlate the failed request using the job identifiers the logs print. Reframe worker log lines include the job ID.
+3. **From monitoring alerts.** Use alerts for queue and service context, such as which queue was affected and when. Do not assume an alert contains a job ID.
+4. **From the database (only if read-only access is approved).** If the ID is still unknown, ask for the account email, the approximate failure time, and the demo or video name, then list the account's recent jobs:
+
+   ```sql
+   -- Find recent jobs for a reported account
+   SELECT j.id, j."jobData"->>'kind' AS kind, j.status, j.progress,
+          j."createdAt", j."updatedAt", j.error
+   FROM "VideoJob" j
+   JOIN "User" u ON u.id = j."userId"
+   WHERE u.email = 'REPORTER_EMAIL'
+   ORDER BY j."createdAt" DESC
+   LIMIT 10;
+   ```
+
+   To search by demo instead of account, use `WHERE j."demoId" = 'DEMO_ID'`. Match the row to the report by creation time and `kind` (for example `REFRAME` or `AVS_DUB`). `status` is `PENDING` at creation and then `PROCESSING`, `COMPLETED`, `FAILED`, or `CANCELLED`; `error` holds the stored failure message, if any. Do not paste the reporter's email address into tickets or chat.
+5. **Inspect the record.** Once the job ID is known, use it in the PostgreSQL query below to inspect the `VideoJob` record:
 
 ```bash
 # Query PostgreSQL via Prisma / psql for the job record
@@ -893,6 +927,8 @@ SELECT id, "userId", status, progress, "createdAt", "updatedAt"
 FROM "VideoJob"
 WHERE id = 'AFFECTED_JOB_ID';
 ```
+
+This lookup covers jobs stored in `VideoJob`. Other pipelines may keep state in other tables; confirm the table with the service owner before relying on this query for them.
 
 Determine the corresponding BullMQ queue:
 
@@ -1028,12 +1064,12 @@ If worker logs point to third-party APIs:
 
 Before retrying a stuck or failed job, determine whether re-execution is safe:
 
-| Pipeline                  | Idempotency Safe? | Billing Impact on Retry                                         | Safe Action                                                                                                    |
-| :------------------------ | :---------------: | :-------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
-| **Reframe**               |      **Yes**      | Zero external API cost (runs on existing EC2 compute).          | **Safe to retry** once ML Gateway / AutoFlip health is verified.                                               |
-| **Subtitles**             |      **Yes**      | Re-incurs Deepgram transcription charges per minute.            | Verify audio quality; safe to retry if transient network failure.                                              |
-| **Dubbing (ElevenLabs)**  |    **Caution**    | **Re-incurs character billing charges ($0.18–$0.24/1k chars).** | **Check provider console first:** If ElevenLabs already finished, retrieve audio; do not resynthesize blindly. |
-| **Dubbing (VoiceStudio)** |      **Yes**      | Zero external billing cost (runs on in-house GPU).              | **Safe to retry** once container port 3900 is ready.                                                           |
+| Pipeline                        | Idempotency Safe? | Billing Impact on Retry                                                | Safe Action                                                                                                          |
+| :------------------------------ | :---------------: | :--------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- |
+| **Reframe**               |   **Yes**   | Zero external API cost (runs on existing EC2 compute).                 | **Safe to retry** once ML Gateway / AutoFlip health is verified.                                               |
+| **Subtitles**             |   **Yes**   | Re-incurs Deepgram transcription charges per minute.                   | Verify audio quality; safe to retry if transient network failure.                                                    |
+| **Dubbing (ElevenLabs)**  | **Caution** | **Re-incurs character billing charges ($0.18–$0.24/1k chars).** | **Check provider console first:** If ElevenLabs already finished, retrieve audio; do not resynthesize blindly. |
+| **Dubbing (VoiceStudio)** |   **Yes**   | Zero external billing cost (runs on in-house GPU).                     | **Safe to retry** once container port 3900 is ready.                                                           |
 
 ### 6.10 Step 9: Safe Job Recovery via BullMQ / Service Restarts
 
@@ -1048,21 +1084,43 @@ sudo systemctl status marvedge-reframe-worker --no-pager
 sudo journalctl -u marvedge-reframe-worker --since "2 minutes ago" --no-pager
 ```
 
-To retry a specific failed job safely without touching Redis keys directly, use the application's supported BullMQ recovery script:
+To retry a specific failed **reframe** job without touching Redis keys directly, use the manual BullMQ retry command below. It is an operational command, not a standalone repository utility: no recovery script exists in the repository. It uses `Job.retry()` from BullMQ 5.x (the repository dependency is `bullmq ^5.70.2`); re-check it after any BullMQ upgrade. The command is only for failed reframe jobs: it checks for the BullMQ `failed` state and refuses any other state. It does not handle jobs that are stuck in `PROCESSING` (active or stalled); for those, follow a separate recovery procedure approved by the service owner. For any other queue, apply the idempotency table in section 6.9 and use the procedure approved by the service owner.
+
+Before retrying:
+
+1. Obtain authorization from the incident owner. Do not retry on your own judgement.
+2. Look up the job record (section 6.2) and verify its state. Retry only when the job's BullMQ state is `failed` (its database `status` is normally `FAILED`). Do not use this command for a job stuck in `PROCESSING`; follow the recovery procedure approved by the service owner instead. Do not retry a job whose status is `COMPLETED` or `CANCELLED`: the callback endpoint ignores further callbacks for those states.
+3. Confirm the underlying cause is fixed and the health checks in section 6.6 pass.
+4. Failed reframe jobs are retained only up to the queue's `removeOnFail` limit (500). If the job is no longer found, do not recreate Redis keys; escalate to the service owner. Resubmitting creates a new job ID.
 
 ```bash
-# Re-queue failed job through BullMQ's sanctioned retry API
-node -e '
+# Manual BullMQ retry for ONE failed reframe job (operational command).
+# REDIS_URL must already be set in the environment; never print it.
+# 'timeout 30' stops the command if Redis is unreachable (see section 6.5).
+timeout 30 node -e '
 const { Queue } = require("bullmq");
 const Redis = require("ioredis");
-const redis = new Redis(process.env.REDIS_URL);
-const queue = new Queue("reframe-processing", { connection: redis });
-queue.getJob("AFFECTED_JOB_ID").then(job => {
-  if (job) return job.retry();
-  console.log("Job not found");
-}).then(() => process.exit(0));
-'
+const jobId = process.argv[1];
+(async () => {
+  const redis = new Redis(process.env.REDIS_URL);
+  const queue = new Queue("reframe-processing", { connection: redis });
+  try {
+    const job = await queue.getJob(jobId);
+    if (!job) { console.log("Job not found"); process.exitCode = 1; return; }
+    const state = await job.getState();
+    console.log("State:", state);
+    if (state !== "failed") { console.log("Not failed; do not retry."); process.exitCode = 1; return; }
+    await job.retry("failed");
+    console.log("Re-queued");
+  } finally {
+    await queue.close();
+    await redis.quit();
+  }
+})().catch((err) => { console.error("Retry command failed:", err.message); process.exit(1); });
+' AFFECTED_JOB_ID
 ```
+
+The command checks that the job exists and is in the `failed` state before it calls `job.retry()`, and it closes the queue and the Redis connection before it exits. If it prints repeated connection errors, stop it and follow section 6.5. After retrying, continue with section 6.11 to verify the callback and output. If the job fails again, do not retry repeatedly; escalate to the service owner.
 
 ### 6.11 Step 10: Verify Successful Callback & Metric Resolution
 
@@ -1093,12 +1151,12 @@ curl -fsS -H "x-marvedge-rollup-secret: $OVERLAYS_ROLLUP_SECRET" \
 
 #### Core Metrics Catalog
 
-| Metric Identifier                             | Metric Type | Label Dimensions     | Description                                                                                                       |
-| :-------------------------------------------- | :---------: | :------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| Metric Identifier                               | Metric Type | Label Dimensions         | Description                                                                                                               |
+| :---------------------------------------------- | :---------: | :----------------------- | :------------------------------------------------------------------------------------------------------------------------ |
 | `marvedge_jobs_total`                         |   Counter   | `pipeline`, `status` | Total jobs processed, partitioned by pipeline (`reframe`, `dubbing`) and terminal status (`completed`, `failed`). |
 | `marvedge_queue_depth`                        |    Gauge    | `pipeline`, `state`  | Current BullMQ job count partitioned by pipeline and state (`waiting`, `active`, `delayed`, `failed`).            |
-| `marvedge_reframe_inference_duration_seconds` |  Histogram  | `status`             | Duration of AutoFlip ML inference calls (buckets: $0.1\text{ s}$ to $120\text{ s}$).                              |
-| `marvedge_dubbing_duration_seconds`           |  Histogram  | `status`             | Duration of dubbing jobs from start to completion (buckets: $1\text{ s}$ to $600\text{ s}$).                      |
+| `marvedge_reframe_inference_duration_seconds` |  Histogram  | `status`               | Duration of AutoFlip ML inference calls (buckets: $0.1\text{ s}$ to $120\text{ s}$).                                  |
+| `marvedge_dubbing_duration_seconds`           |  Histogram  | `status`               | Duration of dubbing jobs from start to completion (buckets: $1\text{ s}$ to $600\text{ s}$).                          |
 
 ### 7.2 Queue Depth & Stuck-Queue Latency Alerts
 
@@ -1115,7 +1173,9 @@ Queue health evaluation ensures on-call engineers are notified of pipeline stall
 Failure rate alarms monitor worker quality while preventing single-job glitches from spamming on-call engineers:
 
 - **Formula:**
-  $$\text{Failure Rate} = \frac{\text{Failed Terminal Jobs}}{\text{Completed Jobs} + \text{Failed Jobs}}$$
+  $$
+  \text{Failure Rate} = \frac{\text{Failed Terminal Jobs}}{\text{Completed Jobs} + \text{Failed Jobs}}
+  $$
 - **Observation Window:** Evaluated over a rolling 5-minute window (`MONITORING_FAILURE_RATE_OBSERVATION_WINDOW_SECONDS=300`) stored in Redis one-minute buckets.
 - **Minimum Volume Guardrail:** The alarm is suppressed unless total completed plus failed jobs in the window meets or exceeds `MONITORING_FAILURE_RATE_MINIMUM_JOBS=10`.
 - **Threshold:** Triggers when the terminal failure ratio breaches $0.20$ ($20\%$).
@@ -1126,10 +1186,18 @@ The monitoring engine calculates operational cost estimates to catch runaway pro
 
 - **Measured Runtime vs. Estimated Spend:** Workers track real compute execution seconds in Redis minute buckets (`category: "gpu_worker"`, `provider: "reframe"`). This measures worker compute time, not EC2 instance uptime (EC2 instances incur costs while idle until stopped).
 - **GPU Spend Formula:**
-  $$\text{Estimated GPU Spend} = \left(\frac{\text{Worker Runtime Seconds}}{3600}\right) \times \text{MONITORING\_GPU\_HOURLY\_RATE\_USD}$$
+
+  $$
+  \text{Estimated GPU Spend} = \left(\frac{\text{Worker Runtime Seconds}}{3600}\right) \times \text{MONITORING\_GPU\_HOURLY\_RATE\_USD}
+  $$
+
   (Baseline rate: $\$0.7104\text{/hr}$ for Sydney `g4dn.xlarge`).
 - **Vendor Spend Formula:**
-  $$\text{Estimated Dubbing Spend} = \text{Characters Consumed} \times \text{MONITORING\_DUBBING\_VENDOR\_ESTIMATED\_UNIT\_COST\_USD}$$
+
+  $$
+  \text{Estimated Dubbing Spend} = \text{Characters Consumed} \times \text{MONITORING\_DUBBING\_VENDOR\_ESTIMATED\_UNIT\_COST\_USD}
+  $$
+
   (Baseline rate: $\$0.0003\text{/char}$ conservative estimate).
 - **Notice:** These metrics are **operational estimates** for real-time anomaly detection. They are distinct from official monthly invoices issued by AWS Cost Explorer or ElevenLabs.
 
@@ -1283,8 +1351,8 @@ docker compose -f docker-compose.voicestudio.yml ps
 
 On the production AWS EC2 worker host (`i-02aa4578f3790bae1`), services are managed by `systemd`:
 
-| Service Unit File                    | Managed Process                   | Syslog Identifier            |
-| :----------------------------------- | :-------------------------------- | :--------------------------- |
+| Service Unit File                      | Managed Process                     | Syslog Identifier              |
+| :------------------------------------- | :---------------------------------- | :----------------------------- |
 | `marvedge-ml-gateway.service`        | `uvicorn server:app --port 8000`  | `marvedge-ml-gateway`        |
 | `marvedge-autoflip.service`          | `uvicorn server:app --port 8002`  | `marvedge-autoflip`          |
 | `marvedge-talknet.service`           | `uvicorn server:app --port 8001`  | `marvedge-talknet`           |
@@ -1381,50 +1449,50 @@ sudo systemctl start marvedge-monitoring-alerts
 
 This index maps every documented architecture layer, queue, API route, and configuration item to its concrete repository source file for ongoing maintenance.
 
-| Architecture Layer   | Component / Feature                | Repository Implementation Path                                                                                                                                                                |
-| :------------------- | :--------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **API Ingestion**    | Reframe Ingest Route               | [`app/api/reframe/route.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/api/reframe/route.ts)                                                               |
-| **API Ingestion**    | Turnkey Dubbing Route              | [`app/api/dubbing/create/route.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/api/dubbing/create/route.ts)                                                 |
-| **API Ingestion**    | AVS Dub-Sync Route                 | [`app/api/avs/dub/route.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/api/avs/dub/route.ts)                                                               |
-| **API Ingestion**    | Subtitle Ingest Route              | [`app/api/subtitles/create/route.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/api/subtitles/create/route.ts)                                             |
-| **API Ingestion**    | Job Callback Route                 | [`app/api/jobs/callback/route.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/api/jobs/callback/route.ts)                                                   |
-| **API Ingestion**    | Job Status Polling Route           | [`app/api/jobs/[id]/route.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/api/jobs/%5Bid%5D/route.ts)                                                       |
-| **Queues & Broker**  | BullMQ Queue Definitions           | [`app/lib/queue.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/queue.ts)                                                                               |
-| **Queues & Broker**  | Redis Client & TLS Config          | [`app/lib/redis.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/redis.ts)                                                                               |
-| **Worker Execution** | Reframe Worker Daemon              | [`reframe-worker/index.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/reframe-worker/index.ts)                                                                 |
-| **Worker Execution** | Reframe Worker Orchestrator        | [`reframe-worker/orchestrator.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/reframe-worker/orchestrator.ts)                                                   |
-| **Worker Execution** | Reframe Worker HTTP Client         | [`reframe-worker/client.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/reframe-worker/client.ts)                                                               |
-| **Worker Execution** | Reframe Video Renderer (FFmpeg)    | [`reframe-worker/render.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/reframe-worker/render.ts)                                                               |
-| **Worker Execution** | Video Worker Daemon                | [`video-worker/index.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/video-worker/index.ts)                                                                     |
-| **Worker Execution** | Dubbing Background Processor       | [`app/lib/avs/dubbingProcessor.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/avs/dubbingProcessor.ts)                                                 |
-| **ML Inference**     | ML API Gateway Server              | [`ml-gateway/server.py`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/ml-gateway/server.py)                                                                       |
-| **ML Inference**     | AutoFlip & TalkNet Crop Fusion     | [`ml-gateway/crop_fusion.py`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/ml-gateway/crop_fusion.py)                                                             |
-| **ML Inference**     | AutoFlip FastAPI Server            | [`autoflip/server.py`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/autoflip/server.py)                                                                           |
-| **ML Inference**     | AutoFlip Process Orchestrator      | [`autoflip/service.py`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/autoflip/service.py)                                                                         |
-| **ML Inference**     | TalkNet FastAPI Server             | [`talknet/server.py`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/talknet/server.py)                                                                             |
-| **ML Inference**     | TalkNet Active Speaker Model       | [`talknet/service.py`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/talknet/service.py)                                                                           |
-| **Dubbing & Speech** | ElevenLabs Client Adapter          | [`app/lib/elevenlabs/dubbing.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/elevenlabs/dubbing.ts)                                                     |
-| **Dubbing & Speech** | VoiceStudio HTTP Client            | [`app/lib/voicestudio/client.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/voicestudio/client.ts)                                                     |
-| **Dubbing & Speech** | VoiceStudio Dubbing Adapter        | [`app/lib/voicestudio/dubbingAdapter.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/voicestudio/dubbingAdapter.ts)                                     |
-| **Subtitles & ASS**  | ASS Subtitle File Generator        | [`app/lib/subtitles/ass.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/subtitles/ass.ts)                                                               |
-| **Subtitles & ASS**  | Whisper Groq Transcription         | [`app/lib/subtitles/whisper.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/subtitles/whisper.ts)                                                       |
-| **Cloud Run Worker** | Legacy Dub-Sync & HLS Server       | [`cloudrun-worker/server.js`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/cloudrun-worker/server.js)                                                             |
-| **Monitoring & SRE** | Prometheus Metrics Route           | [`app/api/monitoring/metrics/route.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/api/monitoring/metrics/route.ts)                                         |
-| **Monitoring & SRE** | Prometheus Metric Registry         | [`app/lib/monitoring/metrics.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/monitoring/metrics.ts)                                                     |
-| **Monitoring & SRE** | External Alerts Loop Daemon        | [`scripts/monitoringAlerts.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/scripts/monitoringAlerts.ts)                                                         |
-| **Monitoring & SRE** | Alert Evaluation Core Logic        | [`app/lib/monitoring/alerts.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/monitoring/alerts.ts)                                                       |
-| **Monitoring & SRE** | Redis State Store & Lua Script     | [`app/lib/monitoring/alertStateStore.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/monitoring/alertStateStore.ts)                                     |
-| **Monitoring & SRE** | External Notification Dispatch     | [`app/lib/monitoring/externalNotifications.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/monitoring/externalNotifications.ts)                         |
-| **Monitoring & SRE** | Stuck Queue Metrics Collector      | [`app/lib/monitoring/stuckQueueMetrics.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/app/lib/monitoring/stuckQueueMetrics.ts)                                 |
-| **Monitoring & SRE** | Systemd Alert Service Definition   | [`infra/gpu-deployment/marvedge-monitoring-alerts.service`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/infra/gpu-deployment/marvedge-monitoring-alerts.service) |
-| **Benchmarks**       | Cloud Cost Benchmark CLI           | [`scripts/benchmark/cloudCostBenchmark.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/scripts/benchmark/cloudCostBenchmark.ts)                                 |
-| **Benchmarks**       | Concurrent Load Testing Harness    | [`scripts/benchmark/concurrentLoadRunner.ts`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/scripts/benchmark/concurrentLoadRunner.ts)                             |
-| **Benchmarks**       | In-VPC GPU Load Runner             | [`infra/gpu-deployment/in_vpc_load_test.mjs`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/infra/gpu-deployment/in_vpc_load_test.mjs)                             |
-| **Infrastructure**   | Host Preflight Gate Script         | [`infra/gpu-deployment/preflight-gate.sh`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/infra/gpu-deployment/preflight-gate.sh)                                   |
-| **Infrastructure**   | Host Worker Environment Template   | [`infra/gpu-deployment/worker.env.template`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/infra/gpu-deployment/worker.env.template)                               |
-| **Infrastructure**   | VoiceStudio Compose Manifest       | [`docker-compose.voicestudio.yml`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/docker-compose.voicestudio.yml)                                                   |
-| **Operations**       | On-Call Operational Runbook        | [`docs/ON_CALL_RUNBOOK.md`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/docs/ON_CALL_RUNBOOK.md)                                                                 |
-| **Operations**       | Reframe Integration Contract       | [`docs/INTEGRATION_CONTRACT.md`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/docs/INTEGRATION_CONTRACT.md)                                                       |
-| **Operations**       | Dubbing Integration Contract       | [`docs/AVS_DUBBING_INTEGRATION_CONTRACT.md`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/docs/AVS_DUBBING_INTEGRATION_CONTRACT.md)                               |
-| **Operations**       | Dubbing Economics & Margin Model   | [`docs/DUBBING_COST_AND_GROSS_MARGIN.md`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/docs/DUBBING_COST_AND_GROSS_MARGIN.md)                                     |
-| **Operations**       | External Monitoring & Alerts Guide | [`docs/EXTERNAL_MONITORING_AND_ALERTING.md`](file:///C:/Users/Shambhavi/OneDrive/Desktop/marvedge/marvedge-task-00103/docs/EXTERNAL_MONITORING_AND_ALERTING.md)                               |
+| Architecture Layer         | Component / Feature                | Repository Implementation Path                                                                                           |
+| :------------------------- | :--------------------------------- | :----------------------------------------------------------------------------------------------------------------------- |
+| **API Ingestion**    | Reframe Ingest Route               | [`app/api/reframe/route.ts`](../app/api/reframe/route.ts)                                                               |
+| **API Ingestion**    | Turnkey Dubbing Route              | [`app/api/dubbing/create/route.ts`](../app/api/dubbing/create/route.ts)                                                 |
+| **API Ingestion**    | AVS Dub-Sync Route                 | [`app/api/avs/dub/route.ts`](../app/api/avs/dub/route.ts)                                                               |
+| **API Ingestion**    | Subtitle Ingest Route              | [`app/api/subtitles/create/route.ts`](../app/api/subtitles/create/route.ts)                                             |
+| **API Ingestion**    | Job Callback Route                 | [`app/api/jobs/callback/route.ts`](../app/api/jobs/callback/route.ts)                                                   |
+| **API Ingestion**    | Job Status Polling Route           | [`app/api/jobs/[id]/route.ts`](../app/api/jobs/%5Bid%5D/route.ts)                                                       |
+| **Queues & Broker**  | BullMQ Queue Definitions           | [`app/lib/queue.ts`](../app/lib/queue.ts)                                                                               |
+| **Queues & Broker**  | Redis Client & TLS Config          | [`app/lib/redis.ts`](../app/lib/redis.ts)                                                                               |
+| **Worker Execution** | Reframe Worker Daemon              | [`reframe-worker/index.ts`](../reframe-worker/index.ts)                                                                 |
+| **Worker Execution** | Reframe Worker Orchestrator        | [`reframe-worker/orchestrator.ts`](../reframe-worker/orchestrator.ts)                                                   |
+| **Worker Execution** | Reframe Worker HTTP Client         | [`reframe-worker/client.ts`](../reframe-worker/client.ts)                                                               |
+| **Worker Execution** | Reframe Video Renderer (FFmpeg)    | [`reframe-worker/render.ts`](../reframe-worker/render.ts)                                                               |
+| **Worker Execution** | Video Worker Daemon                | [`video-worker/index.ts`](../video-worker/index.ts)                                                                     |
+| **Worker Execution** | Dubbing Background Processor       | [`app/lib/avs/dubbingProcessor.ts`](../app/lib/avs/dubbingProcessor.ts)                                                 |
+| **ML Inference**     | ML API Gateway Server              | [`ml-gateway/server.py`](../ml-gateway/server.py)                                                                       |
+| **ML Inference**     | AutoFlip & TalkNet Crop Fusion     | [`ml-gateway/crop_fusion.py`](../ml-gateway/crop_fusion.py)                                                             |
+| **ML Inference**     | AutoFlip FastAPI Server            | [`autoflip/server.py`](../autoflip/server.py)                                                                           |
+| **ML Inference**     | AutoFlip Process Orchestrator      | [`autoflip/service.py`](../autoflip/service.py)                                                                         |
+| **ML Inference**     | TalkNet FastAPI Server             | [`talknet/server.py`](../talknet/server.py)                                                                             |
+| **ML Inference**     | TalkNet Active Speaker Model       | [`talknet/service.py`](../talknet/service.py)                                                                           |
+| **Dubbing & Speech** | ElevenLabs Client Adapter          | [`app/lib/elevenlabs/dubbing.ts`](../app/lib/elevenlabs/dubbing.ts)                                                     |
+| **Dubbing & Speech** | VoiceStudio HTTP Client            | [`app/lib/voicestudio/client.ts`](../app/lib/voicestudio/client.ts)                                                     |
+| **Dubbing & Speech** | VoiceStudio Dubbing Adapter        | [`app/lib/voicestudio/dubbingAdapter.ts`](../app/lib/voicestudio/dubbingAdapter.ts)                                     |
+| **Subtitles & ASS**  | ASS Subtitle File Generator        | [`app/lib/subtitles/ass.ts`](../app/lib/subtitles/ass.ts)                                                               |
+| **Subtitles & ASS**  | Whisper Groq Transcription         | [`app/lib/subtitles/whisper.ts`](../app/lib/subtitles/whisper.ts)                                                       |
+| **Cloud Run Worker** | Legacy Dub-Sync & HLS Server       | [`cloudrun-worker/server.js`](../cloudrun-worker/server.js)                                                             |
+| **Monitoring & SRE** | Prometheus Metrics Route           | [`app/api/monitoring/metrics/route.ts`](../app/api/monitoring/metrics/route.ts)                                         |
+| **Monitoring & SRE** | Prometheus Metric Registry         | [`app/lib/monitoring/metrics.ts`](../app/lib/monitoring/metrics.ts)                                                     |
+| **Monitoring & SRE** | External Alerts Loop Daemon        | [`scripts/monitoringAlerts.ts`](../scripts/monitoringAlerts.ts)                                                         |
+| **Monitoring & SRE** | Alert Evaluation Core Logic        | [`app/lib/monitoring/alerts.ts`](../app/lib/monitoring/alerts.ts)                                                       |
+| **Monitoring & SRE** | Redis State Store & Lua Script     | [`app/lib/monitoring/alertStateStore.ts`](../app/lib/monitoring/alertStateStore.ts)                                     |
+| **Monitoring & SRE** | External Notification Dispatch     | [`app/lib/monitoring/externalNotifications.ts`](../app/lib/monitoring/externalNotifications.ts)                         |
+| **Monitoring & SRE** | Stuck Queue Metrics Collector      | [`app/lib/monitoring/stuckQueueMetrics.ts`](../app/lib/monitoring/stuckQueueMetrics.ts)                                 |
+| **Monitoring & SRE** | Systemd Alert Service Definition   | [`infra/gpu-deployment/marvedge-monitoring-alerts.service`](../infra/gpu-deployment/marvedge-monitoring-alerts.service) |
+| **Benchmarks**       | Cloud Cost Benchmark CLI           | [`scripts/benchmark/cloudCostBenchmark.ts`](../scripts/benchmark/cloudCostBenchmark.ts)                                 |
+| **Benchmarks**       | Concurrent Load Testing Harness    | [`scripts/benchmark/concurrentLoadRunner.ts`](../scripts/benchmark/concurrentLoadRunner.ts)                             |
+| **Benchmarks**       | In-VPC GPU Load Runner             | [`infra/gpu-deployment/in_vpc_load_test.mjs`](../infra/gpu-deployment/in_vpc_load_test.mjs)                             |
+| **Infrastructure**   | Host Preflight Gate Script         | [`infra/gpu-deployment/preflight-gate.sh`](../infra/gpu-deployment/preflight-gate.sh)                                   |
+| **Infrastructure**   | Host Worker Environment Template   | [`infra/gpu-deployment/worker.env.template`](../infra/gpu-deployment/worker.env.template)                               |
+| **Infrastructure**   | VoiceStudio Compose Manifest       | [`docker-compose.voicestudio.yml`](../docker-compose.voicestudio.yml)                                                   |
+| **Operations**       | On-Call Operational Runbook        | [`docs/ON_CALL_RUNBOOK.md`](../docs/ON_CALL_RUNBOOK.md)                                                                 |
+| **Operations**       | Reframe Integration Contract       | [`docs/INTEGRATION_CONTRACT.md`](../docs/INTEGRATION_CONTRACT.md)                                                       |
+| **Operations**       | Dubbing Integration Contract       | [`docs/AVS_DUBBING_INTEGRATION_CONTRACT.md`](../docs/AVS_DUBBING_INTEGRATION_CONTRACT.md)                               |
+| **Operations**       | Dubbing Economics & Margin Model   | [`docs/DUBBING_COST_AND_GROSS_MARGIN.md`](../docs/DUBBING_COST_AND_GROSS_MARGIN.md)                                     |
+| **Operations**       | External Monitoring & Alerts Guide | [`docs/EXTERNAL_MONITORING_AND_ALERTING.md`](../docs/EXTERNAL_MONITORING_AND_ALERTING.md)                               |

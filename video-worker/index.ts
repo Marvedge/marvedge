@@ -1,4 +1,6 @@
+import { runClaimedAvsDubJob } from "./avsDubClaim";
 import { validateWorkerConcurrency } from "../app/lib/config/concurrency";
+import { resolveDubbingQueueName } from "../app/lib/config/dubbingQueue";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Worker, Job } from "bullmq";
 import { PrismaClient } from "@prisma/client";
@@ -14,11 +16,26 @@ import os from "os";
 import { execFileSync } from "child_process";
 import axios from "axios";
 import { createDubbingJob, waitForDubbingCompletion } from "../app/lib/elevenlabs/dubbing";
-import { buildDrawtextFontOption, downloadUrlToFile } from "./safe-download";
+import {
+  assertSupportedVideoStreams,
+  buildDrawtextFontOption,
+  downloadUrlToFile,
+} from "./safe-download";
 import { runClipScoringJob } from "../app/lib/clips/jobs";
-import { postJobCallbackWithRetry, processDubbingJob, defaultUploadToCloudinary } from "../app/lib/avs/dubbingProcessor";
+import {
+  postJobCallbackWithRetry,
+  processDubbingJob,
+  defaultUploadToCloudinary,
+} from "../app/lib/avs/dubbingProcessor";
+import {
+  resolveDubbingProvider,
+  VoiceStudioDubbingAdapter,
+  type TimedStepNarration,
+} from "../app/lib/voicestudio/dubbingAdapter";
+import { VoiceStudioError, VoiceStudioUnavailableError } from "../app/lib/voicestudio/errors";
 import { runSubtitleJobWithRetry } from "./subtitleRetry";
 import { getReusableDubbingJob, runDubbingJobWithRetry } from "./dubbingRetry";
+import { parseDubbingWatermark } from "./dubbingConfig";
 import { updateCompletedJobProgress } from "./completedJobProgress";
 import {
   getJobOutcomeMetricsMaxDataPoints,
@@ -54,11 +71,16 @@ import {
   }
 })();
 
-if (!ffmpegStatic) {
-  throw new Error("ffmpeg-static not found");
+const ffmpegBinary = process.env.FFMPEG_PATH || ffmpegStatic;
+if (!ffmpegBinary) {
+  throw new Error("ffmpeg-static not found and FFMPEG_PATH is not set");
 }
-ffmpeg.setFfmpegPath(ffmpegStatic);
+ffmpeg.setFfmpegPath(ffmpegBinary);
+if (process.env.FFPROBE_PATH) {
+  ffmpeg.setFfprobePath(process.env.FFPROBE_PATH);
+}
 
+const dubbingQueueName = resolveDubbingQueueName();
 const redisUrl = resolveRedisUrl();
 const connection = new Redis(redisUrl, getStandardRedisOptions());
 const workerConcurrency = validateWorkerConcurrency(
@@ -488,8 +510,6 @@ async function downloadVideo(url: string, outputPath: string): Promise<void> {
   await downloadUrlToFile(url, outputPath);
 }
 
-async function downloadFile(url: string, outputPath: string): Promise<void> {
-  await downloadUrlToFile(url, outputPath);
 async function downloadFile(
   url: string,
   outputPath: string,
@@ -516,7 +536,6 @@ async function downloadFile(
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
     throw error;
   }
-
 }
 
 function writeRoundedMaskPgm(
@@ -993,6 +1012,7 @@ const worker = new Worker(
           if (err) {
             return rej(err);
           }
+          assertSupportedVideoStreams(meta.streams);
           const videoStream = meta.streams.find((s) => s.codec_type === "video");
           res({
             hasAudio: meta.streams.some((s) => s.codec_type === "audio"),
@@ -1549,6 +1569,7 @@ const subtitleWorker = new Worker(
           const meta = await new Promise<any>((res, rej) => {
             ffmpeg.ffprobe(inputPath, (err, m) => (err ? rej(err) : res(m)));
           });
+          assertSupportedVideoStreams(meta.streams);
           const micIdx = pickBestMicAudioStreamIndex(meta);
 
           await extractAudioWav16kMono(inputPath, wavPath, micIdx);
@@ -1689,13 +1710,30 @@ if (dubbingMetricsMaxDataPoints === undefined) {
   );
 }
 
-export const dubbingWorker = new Worker(
-  "dubbing-processing",
-  withDubbingJobMetrics(
-  async (job: Job) => {
-    if (job.name === "avs-dub") {
+export interface DubbingWorkerJob {
+  name: string;
+  id?: string;
+  data: any;
+  opts?: { attempts?: number };
+  attemptsMade: number;
+  updateProgress: (progress: number | object) => Promise<void>;
+}
+
+export async function executeDubbingJob(
+  job: Job | DubbingWorkerJob,
+  deps: { prisma?: PrismaClient } = {}
+): Promise<void> {
+  const db = deps.prisma ?? prisma;
+
+  if (job.name === "avs-dub") {
+    const jobId: unknown = job.data?.jobId;
+    if (typeof jobId !== "string" || !jobId.trim()) {
+      throw new Error("Invalid AVS dub job: missing jobId");
+    }
+
+    await runClaimedAvsDubJob(db.videoJob, jobId, async () => {
       const maxAttempts =
-        typeof job.opts.attempts === "number" && job.opts.attempts > 0 ? job.opts.attempts : 1;
+        typeof job.opts?.attempts === "number" && job.opts.attempts > 0 ? job.opts.attempts : 1;
       const isFinalAttempt = job.attemptsMade + 1 >= maxAttempts;
 
       try {
@@ -1748,41 +1786,138 @@ export const dubbingWorker = new Worker(
           `[dubbing-worker] Job ${job.id} exhausted retries; completed with source-video fallback.`
         );
       }
-      return;
-    }
+    });
+    return;
+  }
 
-    if (job.name !== "dubbing") {
-      throw new Error(`Unsupported dubbing job type: ${job.name}`);
-    }
+  if (job.name !== "dubbing") {
+    throw new Error(`Unsupported dubbing job type: ${job.name}`);
+  }
 
-    const { jobId, sourceUrl, targetLanguage } = job.data;
-    const maxAttempts =
-      typeof job.opts.attempts === "number" && job.opts.attempts > 0 ? job.opts.attempts : 1;
+  const { jobId, sourceUrl, targetLanguage } = job.data;
+  const maxAttempts =
+    typeof job.opts?.attempts === "number" && job.opts.attempts > 0 ? job.opts.attempts : 1;
 
-    await runDubbingJobWithRetry({
-      jobId,
-      attemptsMade: job.attemptsMade,
-      maxAttempts,
-      process: async () => {
-        const existingJob = await prisma.videoJob.findUnique({
-          where: { id: jobId },
-          select: { jobData: true },
-        });
-        const reusableDubbingJob = getReusableDubbingJob(
-          existingJob?.jobData,
-          sourceUrl,
-          targetLanguage
+  const provider = resolveDubbingProvider();
+
+  await runDubbingJobWithRetry({
+    jobId,
+    attemptsMade: job.attemptsMade,
+    maxAttempts,
+    claim: async () => {
+      // PROCESSING remains eligible so BullMQ can retry active work.
+      const claimed = await db.videoJob.updateMany({
+        where: {
+          id: jobId,
+          status: { in: ["PENDING", "PROCESSING"] },
+        },
+        data: { status: "PROCESSING", progress: 10 },
+      });
+      return claimed.count > 0;
+    },
+    process: async () => {
+      // ── Task-00133: Worker-Level Voice Cloning Consent Check ─────────
+      // Read the latest persisted consent at execution time before calling ElevenLabs or VoiceStudio.
+      // Fails closed if consent is absent, revoked, or cannot be verified.
+      const targetJob = await db.videoJob.findUnique({
+        where: { id: jobId },
+        select: { userId: true },
+      });
+
+      const ownerUserId =
+        targetJob?.userId || (typeof job.data?.userId === "string" ? job.data.userId : null);
+      if (!ownerUserId) {
+        throw new Error(
+          "VOICE_CLONING_CONSENT_REQUIRED: Missing user ID for dubbing consent verification"
         );
+      }
 
-        await prisma.videoJob.update({
+      let userConsent: { voiceCloningConsent: boolean } | null = null;
+      try {
+        userConsent = await db.workspaceConsent.findUnique({
+          where: { userId: ownerUserId },
+          select: { voiceCloningConsent: true },
+        });
+      } catch (consentErr) {
+        throw new Error(
+          `VOICE_CLONING_CONSENT_REQUIRED: Consent verification failed: ${
+            consentErr instanceof Error ? consentErr.message : String(consentErr)
+          }`
+        );
+      }
+
+      if (!userConsent || !userConsent.voiceCloningConsent) {
+        throw new Error(
+          "VOICE_CLONING_CONSENT_REQUIRED: Explicit voice cloning consent has not been granted by this workspace."
+        );
+      }
+
+      if (provider === "voicestudio") {
+        // 1. Validate VoiceStudio health before synthesis
+        const adapter = new VoiceStudioDubbingAdapter();
+        const client = adapter.getClient();
+        const health = await client.checkHealth();
+        if (!health.isReady) {
+          throw new VoiceStudioUnavailableError(
+            `VoiceStudio is not ready (status: ${health.status}, step: ${health.startupStep || "warming"})`
+          );
+        }
+
+        await db.videoJob.update({
           where: { id: jobId },
           data: { status: "PROCESSING", progress: 10 },
         });
         await job.updateProgress(10);
 
-        const dubbingJob =
-          reusableDubbingJob ?? (await createDubbingJob({ sourceUrl, targetLanguage }));
-        await prisma.videoJob.update({
+        // 2. Resolve script / narration steps
+        const existingJob = await db.videoJob.findUnique({
+          where: { id: jobId },
+          select: { jobData: true, demoId: true },
+        });
+
+        let steps: TimedStepNarration[] = [];
+        if (Array.isArray(job.data?.steps) && job.data.steps.length > 0) {
+          steps = job.data.steps;
+        } else if (typeof job.data?.text === "string" && job.data.text.trim()) {
+          steps = [{ stepId: "step-1", text: job.data.text.trim() }];
+        } else if (existingJob?.jobData && typeof existingJob.jobData === "object") {
+          const jd = existingJob.jobData as Record<string, unknown>;
+          if (Array.isArray(jd.steps) && jd.steps.length > 0) {
+            steps = jd.steps as TimedStepNarration[];
+          } else if (typeof jd.text === "string" && jd.text.trim()) {
+            steps = [{ stepId: "step-1", text: jd.text.trim() }];
+          }
+        }
+
+        if (steps.length === 0 && existingJob?.demoId) {
+          const demo = await db.demo.findUnique({
+            where: { id: existingJob.demoId },
+            select: { subtitles: true },
+          });
+          if (Array.isArray(demo?.subtitles)) {
+            steps = (demo.subtitles as any[])
+              .filter((c) => c && typeof c.text === "string" && c.text.trim())
+              .map((c, i) => ({
+                stepId: c.id || `step-${i + 1}`,
+                text: c.text.trim(),
+                startTime: typeof c.start === "number" ? c.start : undefined,
+                endTime: typeof c.end === "number" ? c.end : undefined,
+                targetDurationSec:
+                  typeof c.end === "number" && typeof c.start === "number" && c.end > c.start
+                    ? Number((c.end - c.start).toFixed(3))
+                    : undefined,
+              }));
+          }
+        }
+
+        if (steps.length === 0) {
+          throw new VoiceStudioError(
+            "INVALID_INPUT",
+            "No narration steps or text provided for VoiceStudio dubbing"
+          );
+        }
+
+        await db.videoJob.update({
           where: { id: jobId },
           data: {
             progress: 25,
@@ -1790,100 +1925,271 @@ export const dubbingWorker = new Worker(
               kind: "DUBBING",
               sourceUrl,
               targetLanguage,
-              dubbingId: dubbingJob.dubbingId,
-              providerStatus: dubbingJob.status,
+              provider: "voicestudio",
+              providerStatus: "processing",
             },
           },
         });
         await job.updateProgress(25);
 
-        const completedJob = await waitForDubbingCompletion(dubbingJob.dubbingId);
-        // Extension point: record billable usage if returned by vendor response payload
-        if (completedJob.charactersUsed !== undefined) {
-          recordCostObservationBestEffort(dubbingMonitoringRedisConnection, {
-            category: "dubbing",
-            provider: "elevenlabs",
-            unit: "characters",
-            amount: completedJob.charactersUsed,
-            windowSeconds: dubbingLatencyObservationWindowSeconds ?? 3600,
-            idempotencyKey: `${jobId}:${job.attemptsMade}`,
-          });
+        // 3. Synthesize speech using VoiceStudioDubbingAdapter
+        const synthesisResult = await adapter.synthesizeTimedSteps(steps, {
+          language: targetLanguage,
+        });
+
+        // 4. Persist generated audio using existing Cloudinary upload implementation
+        const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "marvedge-vs-audio-"));
+        let audioUrl: string;
+        try {
+          const tempFile = path.join(tempDir, `audio.${synthesisResult.format || "wav"}`);
+          await fs.promises.writeFile(tempFile, synthesisResult.audioBuffer);
+          const uploadResult = await defaultUploadToCloudinary(tempFile);
+          if (!uploadResult?.secure_url) {
+            throw new Error("Cloudinary upload returned no secure_url for VoiceStudio audio");
+          }
+          audioUrl = uploadResult.secure_url;
+        } finally {
+          await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
         }
-        if (completedJob.durationSecs !== undefined) {
-          recordCostObservationBestEffort(dubbingMonitoringRedisConnection, {
-            category: "dubbing",
-            provider: "elevenlabs",
-            unit: "audio_seconds",
-            amount: completedJob.durationSecs,
-            windowSeconds: dubbingLatencyObservationWindowSeconds ?? 3600,
-            idempotencyKey: `${jobId}:${job.attemptsMade}`,
-          });
+
+        // 5. Pass resulting audio URL and timing into existing AVS dubbing pipeline
+        const hasSourceVideo = Boolean(sourceUrl && sourceUrl.trim());
+        const hasValidTimings = steps.some(
+          (s) =>
+            typeof s.startTime === "number" &&
+            typeof s.endTime === "number" &&
+            Number.isFinite(s.startTime) &&
+            Number.isFinite(s.endTime) &&
+            s.endTime > s.startTime
+        );
+
+        if (hasSourceVideo && !hasValidTimings) {
+          throw new VoiceStudioError(
+            "INVALID_INPUT",
+            "Cannot align dubbed video: missing subtitle or narration timing information for source video"
+          );
         }
-        const audioEndpoint = `/api/dubbing/${jobId}/audio`;
-        await prisma.videoJob.update({
+
+        let finalExportedUrl = audioUrl;
+
+        if (hasSourceVideo) {
+          await job.updateProgress(50);
+          let avsCallbackStatus: string | undefined;
+          let alignedVideoUrl: string | undefined;
+
+          await processDubbingJob(
+            {
+              jobId,
+              videoUrl: sourceUrl,
+              dubUrl: audioUrl,
+              steps: steps.map((s, idx) => ({
+                id: s.stepId,
+                index: idx,
+                startTime: s.startTime ?? 0,
+                endTime:
+                  s.endTime ??
+                  (s.targetDurationSec !== undefined && s.startTime !== undefined
+                    ? s.startTime + s.targetDurationSec
+                    : (s.targetDurationSec ?? 0)),
+              })),
+              dubTimings: synthesisResult.stepTimings.map((st) => ({
+                stepId: st.stepId,
+                start: st.start,
+                end: st.end,
+              })),
+              sourceDuration: synthesisResult.durationSec,
+            },
+            {
+              isFinalAttempt: job.attemptsMade + 1 >= maxAttempts,
+              updateProgress: async (pct: number) => {
+                const mapped = Math.round(50 + pct * 0.45);
+                await job.updateProgress(Math.min(95, mapped));
+              },
+              postCallback: async (cbPayload) => {
+                avsCallbackStatus = cbPayload?.status;
+                if (
+                  cbPayload.status === "COMPLETED" &&
+                  typeof cbPayload.alignedVideoUrl === "string" &&
+                  cbPayload.alignedVideoUrl.trim().length > 0
+                ) {
+                  alignedVideoUrl = cbPayload.alignedVideoUrl.trim();
+                }
+              },
+            }
+          );
+
+          if (
+            avsCallbackStatus !== "COMPLETED" ||
+            !alignedVideoUrl ||
+            typeof alignedVideoUrl !== "string" ||
+            !alignedVideoUrl.trim() ||
+            alignedVideoUrl === audioUrl ||
+            alignedVideoUrl === sourceUrl
+          ) {
+            throw new VoiceStudioError(
+              "INFERENCE_FAILED",
+              "AVS alignment completed without returning a valid aligned video URL"
+            );
+          }
+
+          finalExportedUrl = alignedVideoUrl;
+        }
+
+        // 6. Finalize job status, progress, and completion callbacks
+        // Guard: Never allow an audio-only URL (.wav) or unchanged source URL to be stored as the completed export of a video dubbing job
+        if (
+          hasSourceVideo &&
+          (!finalExportedUrl ||
+            typeof finalExportedUrl !== "string" ||
+            !finalExportedUrl.trim() ||
+            finalExportedUrl === audioUrl ||
+            finalExportedUrl === sourceUrl)
+        ) {
+          throw new VoiceStudioError(
+            "INFERENCE_FAILED",
+            "Invalid export artifact: video dubbing job cannot be marked completed without valid aligned video URL"
+          );
+        }
+
+        await db.videoJob.update({
           where: { id: jobId },
           data: {
             status: "COMPLETED",
             progress: 100,
-            exportedUrl: audioEndpoint,
+            exportedUrl: finalExportedUrl,
+            jobData: {
+              kind: "DUBBING",
+              sourceUrl,
+              targetLanguage,
+              provider: "voicestudio",
+              providerStatus: "completed",
+              audioEndpoint: audioUrl,
+              exportedUrl: finalExportedUrl,
+              durationSec: synthesisResult.durationSec,
+            },
+          },
+        });
+        await updateCompletedJobProgress(jobId, "Dubbing", () => job.updateProgress(100));
+        return;
+      }
+
+      // --- Existing ElevenLabs Flow Below ---
+      const existingJob = await db.videoJob.findUnique({
+        where: { id: jobId },
+        select: { jobData: true },
+      });
+      const reusableDubbingJob = getReusableDubbingJob(
+        existingJob?.jobData,
+        sourceUrl,
+        targetLanguage
+      );
+
+      await job.updateProgress(10);
+
+      const watermark = parseDubbingWatermark();
+      const dubbingJob =
+        reusableDubbingJob ??
+        (await createDubbingJob({
+          sourceUrl,
+          targetLanguage,
+          ...(watermark !== undefined ? { watermark } : {}),
+        }));
+      await db.videoJob.update({
+        where: { id: jobId },
+        data: {
+          progress: 25,
+          jobData: {
+            kind: "DUBBING",
+            sourceUrl,
+            targetLanguage,
+            dubbingId: dubbingJob.dubbingId,
+            providerStatus: dubbingJob.status,
+          },
+        },
+      });
+      await job.updateProgress(25);
+
+      const completedJob = await waitForDubbingCompletion(dubbingJob.dubbingId);
+      // Extension point: record billable usage if returned by vendor response payload
+      if (completedJob.charactersUsed !== undefined) {
+        recordCostObservationBestEffort(dubbingMonitoringRedisConnection, {
+          category: "dubbing",
+          provider: "elevenlabs",
+          unit: "characters",
+          amount: completedJob.charactersUsed,
+          windowSeconds: dubbingLatencyObservationWindowSeconds ?? 3600,
+          idempotencyKey: `${jobId}:${job.attemptsMade}`,
+        });
+      }
+      if (completedJob.durationSecs !== undefined) {
+        recordCostObservationBestEffort(dubbingMonitoringRedisConnection, {
+          category: "dubbing",
+          provider: "elevenlabs",
+          unit: "audio_seconds",
+          amount: completedJob.durationSecs,
+          windowSeconds: dubbingLatencyObservationWindowSeconds ?? 3600,
+          idempotencyKey: `${jobId}:${job.attemptsMade}`,
+        });
+      }
+      // Download the generated audio and persist it before marking the job complete.
+      const audioEndpoint = `/v1/dubbing/${completedJob.dubbingId}/audio/${targetLanguage}`;
+      const audioUrl = `https://api.elevenlabs.io${audioEndpoint}`;
+      const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "marvedge-dub-audio-"));
+      try {
+        const tempFile = path.join(tempDir, "audio.mp3");
+        const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
+        if (!apiKey) {
+          throw new Error("Missing ELEVENLABS_API_KEY");
+        }
+
+        await downloadFile(audioUrl, tempFile, {
+          "xi-api-key": apiKey,
+        });
+        const uploadResult = await defaultUploadToCloudinary(tempFile);
+        if (!uploadResult?.secure_url) {
+          throw new Error("Cloudinary upload returned no secure_url for audio");
+        }
+
+        await db.videoJob.update({
+          where: { id: jobId },
+          data: {
+            status: "COMPLETED",
+            progress: 100,
+            exportedUrl: uploadResult.secure_url,
             jobData: {
               kind: "DUBBING",
               sourceUrl,
               targetLanguage,
               dubbingId: completedJob.dubbingId,
               providerStatus: completedJob.status,
-              audioEndpoint,
-        // Download the generated audio and persist it before marking the job complete.
-        const audioEndpoint = `/v1/dubbing/${completedJob.dubbingId}/audio/${targetLanguage}`;
-        const audioUrl = `https://api.elevenlabs.io${audioEndpoint}`;
-        const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "marvedge-dub-audio-"));
-        try {
-          const tempFile = path.join(tempDir, "audio.mp3");
-          const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
-          if (!apiKey) {
-            throw new Error("Missing ELEVENLABS_API_KEY");
-          }
-
-          await downloadFile(audioUrl, tempFile, {
-            "xi-api-key": apiKey,
-          });
-          const uploadResult = await defaultUploadToCloudinary(tempFile);
-          if (!uploadResult?.secure_url) {
-            throw new Error("Cloudinary upload returned no secure_url for audio");
-          }
-
-          await prisma.videoJob.update({
-            where: { id: jobId },
-            data: {
-              status: "COMPLETED",
-              progress: 100,
-              jobData: {
-                kind: "DUBBING",
-                sourceUrl,
-                targetLanguage,
-                dubbingId: completedJob.dubbingId,
-                providerStatus: completedJob.status,
-                audioEndpoint: uploadResult.secure_url,
-              },
+              audioEndpoint: uploadResult.secure_url,
             },
-          });
-        } finally {
-          await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
-        }
-        await updateCompletedJobProgress(jobId, "Dubbing", () => job.updateProgress(100));
-      },
-      persistFailure: async (message) => {
-        console.error(`[Dubbing ${jobId}] failed:`, message);
-        await prisma.videoJob.update({
-          where: { id: jobId },
-          data: {
-            status: "FAILED",
-            error: message,
           },
         });
-      },
-    });
-  },
+      } finally {
+        await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+      }
+      await updateCompletedJobProgress(jobId, "Dubbing", () => job.updateProgress(100));
+    },
+    persistFailure: async (message) => {
+      console.error(`[Dubbing ${jobId}] failed:`, message);
+      await db.videoJob.update({
+        where: { id: jobId },
+        data: {
+          status: "FAILED",
+          error: message,
+        },
+      });
+    },
+  });
+}
+
+export const dubbingWorker = new Worker(
+  dubbingQueueName,
+  withDubbingJobMetrics(
+    async (job: Job) => {
+      await executeDubbingJob(job);
+    },
     (status, durationSeconds) => {
       if (dubbingLatencyObservationWindowSeconds !== undefined) {
         recordLatencyObservationBestEffort(

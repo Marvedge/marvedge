@@ -5,6 +5,7 @@ import torch
 
 from .box_utils import nms_
 from .nets import S3FDNet
+from ..weights import load_state_dict
 
 img_mean = np.array([104.0, 117.0, 123.0])[:, np.newaxis, np.newaxis].astype("float32")
 
@@ -29,7 +30,7 @@ class S3FD:
                     break
 
         if target_path and os.path.isfile(target_path):
-            state_dict = torch.load(target_path, map_location=self.device)
+            state_dict = load_state_dict(target_path, self.device)
             self.net.load_state_dict(state_dict)
             self.weights_loaded = True
 

@@ -52,6 +52,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Voice cloning consent check (Task-00133)
+    const consent = await prisma.workspaceConsent.findUnique({
+      where: { userId: user.id },
+      select: { voiceCloningConsent: true },
+    });
+
+    if (!consent?.voiceCloningConsent) {
+      return NextResponse.json(
+        {
+          error: "VOICE_CLONING_CONSENT_REQUIRED",
+          message: "Voice cloning consent is required to create a dubbing job.",
+        },
+        { status: 403 }
+      );
+    }
+
     // ElevenLabs charges per dubbed minute. Cap per authenticated user before
     // reading the body or creating a job.
     if (await isRateLimited(`dubbing-create:${user.id}`, 5, 60 * 60, true)) {
@@ -122,18 +138,36 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    await dubbingQueue.add(
-      "dubbing",
-      {
-        jobId: jobRecord.id,
-        sourceUrl,
-        targetLanguage,
-      },
-      {
-        removeOnComplete: 100,
-        removeOnFail: 100,
-      }
-    );
+    try {
+      await dubbingQueue.add(
+        "dubbing",
+        {
+          jobId: jobRecord.id,
+          sourceUrl,
+          targetLanguage,
+        },
+        {
+          removeOnComplete: 100,
+          removeOnFail: 100,
+        }
+      );
+    } catch (enqueueError) {
+      // A lost queue acknowledgement can race with the worker starting.
+      // Settle the job only if the worker has not claimed it.
+      await prisma.videoJob
+        .updateMany({
+          where: { id: jobRecord.id, status: "PENDING" },
+          data: {
+            status: "FAILED",
+            error: "Failed to queue dubbing job",
+          },
+        })
+        .catch((persistError: unknown) => {
+          console.error("Failed to persist dubbing queue failure:", persistError);
+        });
+
+      throw enqueueError;
+    }
 
     return NextResponse.json({
       success: true,

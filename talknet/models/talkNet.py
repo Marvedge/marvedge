@@ -4,6 +4,7 @@ import torch.nn as nn
 
 from .loss import lossA, lossAV, lossV
 from .talkNetModel import talkNetModel
+from .weights import load_state_dict
 
 logger = logging.getLogger("talknet.model")
 
@@ -19,7 +20,7 @@ class talkNet(nn.Module):
 
     def loadParameters(self, path: str):
         selfState = self.state_dict()
-        loadedState = torch.load(path, map_location=self.device)
+        loadedState = load_state_dict(path, self.device)
         for name, param in loadedState.items():
             origName = name
             if name not in selfState:
